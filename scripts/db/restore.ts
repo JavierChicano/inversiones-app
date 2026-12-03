@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@libsql/client';
-import { sortTablesByDependencies } from '../../lib/db/dump.js';
+import { quoteIdent, restoreDump } from '../../lib/db/dump.js';
 
 /**
  * Restaura la base de datos Turso a partir de un dump generado por dump.ts.
@@ -9,12 +9,9 @@ import { sortTablesByDependencies } from '../../lib/db/dump.js';
  * Uso:  bun run scripts/db/restore.ts <ruta/fichero.sql> --yes
  *
  * ⚠️  Borra TODAS las tablas actuales y las sustituye por el contenido del dump.
- *     El dump se ejecuta dentro de una transacción: si algo falla, no se aplica.
+ *     El borrado y la importación van en una única transacción: si algo falla, no se aplica
+ *     nada y la base de datos queda como estaba.
  */
-
-function quoteIdent(name) {
-  return `"${String(name).replace(/"/g, '""')}"`;
-}
 
 async function main() {
   const file = process.argv[2];
@@ -29,35 +26,16 @@ async function main() {
   if (!url) throw new Error('Falta TURSO_DATABASE_URL');
 
   const sql = readFileSync(file, 'utf8');
-  if (!/COMMIT;\s*$/.test(sql)) {
-    throw new Error('El fichero no parece un dump completo (no termina en COMMIT;).');
-  }
 
-  console.log(`🔄 Restaurando ${file} en ${url.replace(/\?.*$/, '')}`);
+  console.log(`🔄 Restaurando ${file} en ${url.split('?')[0]}`);
   const client = createClient({ url, authToken });
 
-  // 1. Eliminar objetos actuales (hijos primero por las FK), incluidos los que no estén en el dump
-  const master = await client.execute(
-    `SELECT type, name FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'`,
-  );
-  const views = master.rows.filter((r) => r.type === 'view').map((r) => String(r.name));
-  const tables = master.rows.filter((r) => r.type === 'table').map((r) => String(r.name));
-  const ordered = await sortTablesByDependencies(client, tables);
-
-  const drops = [
-    ...views.map((v) => `DROP VIEW IF EXISTS ${quoteIdent(v)}`),
-    ...[...ordered].reverse().map((t) => `DROP TABLE IF EXISTS ${quoteIdent(t)}`),
-  ];
-  if (drops.length > 0) {
-    console.log(`🗑️  Eliminando ${tables.length} tablas y ${views.length} vistas actuales`);
-    await client.batch(drops, 'write');
-  }
-
-  // 2. Ejecutar el dump (incluye BEGIN/COMMIT)
+  // Borrado de lo actual + importación del dump, todo en la misma transacción
   console.log('📥 Importando dump...');
-  await client.executeMultiple(sql);
+  const { droppedTables, droppedViews } = await restoreDump(client, sql);
+  console.log(`🗑️  Sustituidas ${droppedTables} tablas y ${droppedViews} vistas`);
 
-  // 3. Verificación
+  // Verificación
   const after = await client.execute(
     `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`,
   );

@@ -6,8 +6,13 @@ import {
   createStakingPosition,
   findStakingEventsByUser,
   findStakingPositionsByUser,
+  roundCoin,
 } from '@/lib/repository/staking.repository';
-import { calculateStakingProjection, getStakingSummary } from '@/lib/utils/staking.utils';
+import {
+  calculateAccruedStakingReward,
+  calculateStakingProjection,
+  getStakingSummary,
+} from '@/lib/utils/staking.utils';
 import { buildHoldings } from '@/lib/utils/portfolio';
 import { jsonError, readJsonBody, validationError } from '@/lib/api/http';
 import { validateNewStakingPosition } from '@/lib/validation/staking';
@@ -19,7 +24,7 @@ const MAX_HISTORY_EVENTS = 500;
  */
 export async function GET(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const [positions, transactions, allAssets, stakingEvents] = await Promise.all([
@@ -39,24 +44,53 @@ export async function GET(request) {
       movementsByPositionId.get(event.stakingPositionId).push(event);
     }
 
+    // Lo ya stakeado de cada cripto: no se puede volver a stakear
+    const stakedAmountByTicker = new Map();
+    for (const position of positions) {
+      stakedAmountByTicker.set(
+        position.assetTicker,
+        (stakedAmountByTicker.get(position.assetTicker) || 0) + (Number(position.amountStaked) || 0)
+      );
+    }
+
     const ownedByTicker = Object.entries(cryptoHoldings)
       .filter(([, quantity]) => quantity > 0)
       .map(([ticker, quantity]) => {
         const currentPrice = assetMap.get(ticker)?.currentPrice || 0;
-        return { ticker, quantity, currentPrice, usdValue: quantity * currentPrice };
+        const staked = stakedAmountByTicker.get(ticker) || 0;
+        return {
+          ticker,
+          quantity,
+          staked,
+          available: Math.max(0, roundCoin(quantity - staked)),
+          currentPrice,
+          usdValue: quantity * currentPrice,
+        };
       })
       .sort((a, b) => b.usdValue - a.usdValue);
 
     const totalCryptoUsdValue = ownedByTicker.reduce((sum, item) => sum + item.usdValue, 0);
 
+    const now = new Date();
+
     const enrichedPositions = positions.map((position) => {
       const asset = assetMap.get(position.assetTicker);
       const currentPrice = asset?.currentPrice || 0;
+
+      // Recompensa acumulada a día de hoy, con la misma fórmula que se aplica al retirar:
+      // lo pendiente de periodos anteriores más lo devengado desde el último corte.
+      const accruedSinceLastCut = calculateAccruedStakingReward(
+        position.amountStaked,
+        position.manualApy,
+        position.lastAccrualAt || position.startDate,
+        now
+      );
 
       return {
         ...position,
         assetName: asset?.name || position.assetTicker,
         currentPrice,
+        accruedReward: roundCoin((Number(position.pendingRewardAmount) || 0) + accruedSinceLastCut.coin),
         projection: calculateStakingProjection(position.amountStaked, position.manualApy, currentPrice),
         // Los eventos ya vienen ordenados de más reciente a más antiguo
         movements: (movementsByPositionId.get(position.id) || []).map((event) => ({
@@ -113,7 +147,7 @@ export async function GET(request) {
  */
 export async function POST(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const validation = validateNewStakingPosition((await readJsonBody(request)) || {});
@@ -125,9 +159,16 @@ export async function POST(request) {
     if (!selectedAsset) return jsonError('El activo no existe', 400);
     if (selectedAsset.type !== 'CRYPTO') return jsonError('Solo se permiten activos de tipo CRYPTO para staking', 400);
 
-    const userTransactions = await findAllUserTransactions(auth.userId);
+    const [userTransactions, activePositions] = await Promise.all([
+      findAllUserTransactions(auth.userId),
+      findStakingPositionsByUser(auth.userId),
+    ]);
     const holdings = buildHoldings(userTransactions, (ticker) => ticker === assetTicker);
-    const availableAmount = Number(holdings[assetTicker] || 0);
+    const alreadyStaked = activePositions
+      .filter((position) => position.assetTicker === assetTicker)
+      .reduce((sum, position) => sum + (Number(position.amountStaked) || 0), 0);
+    // Disponible = lo que hay en cartera menos lo que ya está en staking
+    const availableAmount = roundCoin(Number(holdings[assetTicker] || 0) - alreadyStaked);
 
     if (availableAmount <= 0) {
       return jsonError(`No tienes balance disponible de ${assetTicker} para hacer staking`, 400);

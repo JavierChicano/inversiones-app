@@ -43,20 +43,18 @@ function disciplineBarColor(rate) {
  */
 export default function ContributionDisciplineChart({ data, loading, error }) {
   const chartRef = useRef(null);
-  const chartInstance = useRef(null);
   const { hidden } = usePrivacy();
 
   const months = useMemo(() => data?.months || [], [data]);
   const metrics = data?.metrics;
 
+  // El gráfico se crea y se destruye en el mismo efecto. Mientras se recarga (`loading`) el
+  // contenedor se sustituye por el esqueleto: al volver hay un <div> nuevo y una instancia
+  // guardada de antes seguiría dibujando en el antiguo, ya desmontado (gráfico en blanco).
   useEffect(() => {
-    if (!chartRef.current || months.length === 0) return;
+    if (loading || error || !chartRef.current || months.length === 0) return;
 
-    if (!chartInstance.current) {
-      chartInstance.current = echarts.init(chartRef.current);
-    }
-
-    const chart = chartInstance.current;
+    const chart = echarts.init(chartRef.current);
     const avgContribution = metrics?.avgMonthlyContribution || 0;
     // En modo privacidad, los importes del canvas (eje, media, tooltip) se enmascaran
     const money = (value) => (hidden ? MASK : formatCurrency(value));
@@ -175,17 +173,9 @@ export default function ContributionDisciplineChart({ data, loading, error }) {
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      chart.dispose();
     };
-  }, [months, metrics, hidden]);
-
-  useEffect(() => {
-    return () => {
-      if (chartInstance.current) {
-        chartInstance.current.dispose();
-        chartInstance.current = null;
-      }
-    };
-  }, []);
+  }, [months, metrics, hidden, loading, error]);
 
   if (loading) {
     return (

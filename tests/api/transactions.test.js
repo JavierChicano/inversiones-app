@@ -155,6 +155,8 @@ describe('/api/transactions/[id]', () => {
   test('PUT actualiza campos válidos y rechaza inválidos', async () => {
     const owner = await createTestUser();
     const row = await seedOne(owner.user.id);
+    // Otra compra previa, para que convertir `row` en venta quede cubierto
+    await db.insert(transactions).values({ userId: owner.user.id, assetTicker: 'AAPL', type: 'BUY', quantity: 3, pricePerUnit: 90, fees: 0, date: new Date('2024-12-01'), createdAt: new Date() });
 
     const ok = await call(updateTransaction, `/api/transactions/${row.id}`, {
       method: 'PUT',

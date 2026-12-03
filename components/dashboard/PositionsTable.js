@@ -85,6 +85,9 @@ export default function PositionsTable({ data }) {
             {sortedData.map((position) => {
               const openLots = position.openLots || [];
               const isExpanded = Boolean(expanded[position.ticker]);
+              // Sin precio de mercado el servidor valora la posición a coste: no hay ganancia
+              // ni pérdida que enseñar (antes aparecía como -100 %).
+              const noPrice = position.hasPrice === false;
 
               return (
                 <Fragment key={position.ticker}>
@@ -125,25 +128,44 @@ export default function PositionsTable({ data }) {
                       {formatCurrency(position.avgBuyPrice)}
                     </td>
                     <td className="py-4 px-4 text-center text-zinc-300">
-                      {formatCurrency(position.currentPrice)}
+                      {noPrice ? (
+                        <span
+                          className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20"
+                          title="Todavía no hay precio de mercado para este activo"
+                        >
+                          Sin precio
+                        </span>
+                      ) : (
+                        formatCurrency(position.currentPrice)
+                      )}
                     </td>
                     <td className="py-4 px-4 text-right text-white font-semibold">
                       <Amount>{formatCurrency(position.currentValue)}</Amount>
+                      {noPrice && <div className="text-[11px] font-normal text-zinc-500">a coste</div>}
                     </td>
-                    <td className={`py-4 px-4 text-right font-semibold ${
-                      position.gainLoss >= 0 ? 'text-green-500' : 'text-red-500'
-                    }`}>
-                      <Amount>{formatCurrency(position.gainLoss)}</Amount>
-                    </td>
-                    <td className="py-4 px-4 text-right">
-                      <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-sm font-semibold ${
-                        position.gainLossPercent >= 0
-                          ? 'bg-green-500/10 text-green-500'
-                          : 'bg-red-500/10 text-red-500'
-                      }`}>
-                        {formatPercent(position.gainLossPercent)}
-                      </span>
-                    </td>
+                    {noPrice ? (
+                      <>
+                        <td className="py-4 px-4 text-right text-zinc-500">—</td>
+                        <td className="py-4 px-4 text-right text-zinc-500">—</td>
+                      </>
+                    ) : (
+                      <>
+                        <td className={`py-4 px-4 text-right font-semibold ${
+                          position.gainLoss >= 0 ? 'text-green-500' : 'text-red-500'
+                        }`}>
+                          <Amount>{formatCurrency(position.gainLoss)}</Amount>
+                        </td>
+                        <td className="py-4 px-4 text-right">
+                          <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-sm font-semibold ${
+                            position.gainLossPercent >= 0
+                              ? 'bg-green-500/10 text-green-500'
+                              : 'bg-red-500/10 text-red-500'
+                          }`}>
+                            {formatPercent(position.gainLossPercent)}
+                          </span>
+                        </td>
+                      </>
+                    )}
                   </tr>
 
                   {isExpanded && openLots.length > 0 &&
@@ -169,25 +191,34 @@ export default function PositionsTable({ data }) {
                           {formatCurrency(lot.pricePerUnit)}
                         </td>
                         <td className="py-2 px-4 text-center text-zinc-300 text-sm">
-                          {formatCurrency(position.currentPrice)}
+                          {noPrice ? '—' : formatCurrency(position.currentPrice)}
                         </td>
                         <td className="py-2 px-4 text-right text-white text-sm font-semibold">
                           <Amount>{formatCurrency(lot.currentValue)}</Amount>
                         </td>
-                        <td className={`py-2 px-4 text-right text-sm font-semibold ${
-                          lot.gainLoss >= 0 ? 'text-green-500' : 'text-red-500'
-                        }`}>
-                          <Amount>{formatCurrency(lot.gainLoss)}</Amount>
-                        </td>
-                        <td className="py-2 px-4 text-right text-sm">
-                          <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-sm font-semibold ${
-                            lot.gainLossPercent >= 0
-                              ? 'bg-green-500/10 text-green-500'
-                              : 'bg-red-500/10 text-red-500'
-                          }`}>
-                            {formatPercent(lot.gainLossPercent)}
-                          </span>
-                        </td>
+                        {noPrice ? (
+                          <>
+                            <td className="py-2 px-4 text-right text-sm text-zinc-500">—</td>
+                            <td className="py-2 px-4 text-right text-sm text-zinc-500">—</td>
+                          </>
+                        ) : (
+                          <>
+                            <td className={`py-2 px-4 text-right text-sm font-semibold ${
+                              lot.gainLoss >= 0 ? 'text-green-500' : 'text-red-500'
+                            }`}>
+                              <Amount>{formatCurrency(lot.gainLoss)}</Amount>
+                            </td>
+                            <td className="py-2 px-4 text-right text-sm">
+                              <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-sm font-semibold ${
+                                lot.gainLossPercent >= 0
+                                  ? 'bg-green-500/10 text-green-500'
+                                  : 'bg-red-500/10 text-red-500'
+                              }`}>
+                                {formatPercent(lot.gainLossPercent)}
+                              </span>
+                            </td>
+                          </>
+                        )}
                       </tr>
                     ))}
                 </Fragment>

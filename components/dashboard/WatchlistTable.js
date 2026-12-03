@@ -3,11 +3,14 @@
 import { useState, useEffect, useRef } from 'react';
 import { TargetIcon } from '@/components/icons';
 import { formatUsd as formatCurrency } from '@/lib/utils/formatters';
+import FormError from './FormError';
 
 export default function WatchlistTable({ watchlist, onDelete, onEdit }) {
   const [editingId, setEditingId] = useState(null);
   const [editData, setEditData] = useState({ targetPrice: '', notes: '' });
   const [openMenuId, setOpenMenuId] = useState(null);
+  const [editError, setEditError] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
   const menuRef = useRef(null);
 
   // Cerrar menú al hacer clic fuera
@@ -29,6 +32,7 @@ export default function WatchlistTable({ watchlist, onDelete, onEdit }) {
 
   const handleEditStart = (item) => {
     setEditingId(item.id);
+    setEditError(null);
     setEditData({
       targetPrice: item.targetPrice || '',
       notes: item.notes || '',
@@ -36,16 +40,29 @@ export default function WatchlistTable({ watchlist, onDelete, onEdit }) {
   };
 
   const handleEditSave = async (id) => {
-    await onEdit(id, {
-      targetPrice: editData.targetPrice ? parseFloat(editData.targetPrice) : null,
-      notes: editData.notes || null,
-    });
-    setEditingId(null);
-    setOpenMenuId(null);
+    if (isSaving) return;
+
+    setIsSaving(true);
+    setEditError(null);
+
+    try {
+      await onEdit(id, {
+        targetPrice: editData.targetPrice ? parseFloat(editData.targetPrice) : null,
+        notes: editData.notes || null,
+      });
+      setEditingId(null);
+      setOpenMenuId(null);
+    } catch (error) {
+      // El modal sigue abierto con el mensaje de la API (p. ej. precio objetivo no válido)
+      setEditError(error.message || 'No se pudo actualizar la watchlist');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleEditCancel = () => {
     setEditingId(null);
+    setEditError(null);
     setEditData({ targetPrice: '', notes: '' });
     setOpenMenuId(null);
   };
@@ -210,7 +227,8 @@ export default function WatchlistTable({ watchlist, onDelete, onEdit }) {
                 </label>
                 <input
                   type="number"
-                  step="0.01"
+                  step="any"
+                  min="0"
                   value={editData.targetPrice}
                   onChange={(e) => setEditData({ ...editData, targetPrice: e.target.value })}
                   className="w-full bg-zinc-800 text-white border border-zinc-700 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500"
@@ -232,6 +250,8 @@ export default function WatchlistTable({ watchlist, onDelete, onEdit }) {
               </div>
             </div>
 
+            <FormError message={editError} className="mt-4" />
+
             <div className="flex gap-3 mt-6">
               <button
                 onClick={handleEditCancel}
@@ -241,9 +261,10 @@ export default function WatchlistTable({ watchlist, onDelete, onEdit }) {
               </button>
               <button
                 onClick={() => handleEditSave(editingId)}
-                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                disabled={isSaving}
+                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Guardar
+                {isSaving ? 'Guardando...' : 'Guardar'}
               </button>
             </div>
           </div>

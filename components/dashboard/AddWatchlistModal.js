@@ -1,51 +1,58 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import { CloseIcon, PlusIcon } from '@/components/icons';
+import FormError from './FormError';
 
 export default function AddWatchlistModal({ isOpen, onClose, onAdd, existingAssets }) {
   const [ticker, setTicker] = useState('');
   const [targetPrice, setTargetPrice] = useState('');
   const [notes, setNotes] = useState('');
-  const [suggestions, setSuggestions] = useState([]);
+  // Ticker elegido de la lista: mientras el campo siga valiendo eso, no se vuelven a sugerir activos
+  const [pickedTicker, setPickedTicker] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
 
-  useEffect(() => {
-    if (!ticker || ticker.length < 2) {
-      setSuggestions([]);
-      return;
-    }
+  // Assets existentes que coinciden con lo escrito
+  const suggestions = useMemo(() => {
+    if (!ticker || ticker.length < 2 || ticker === pickedTicker) return [];
 
-    // Filtrar assets existentes que coincidan con el ticker
-    const filtered = existingAssets
-      .filter(asset => 
-        asset.ticker.toLowerCase().includes(ticker.toLowerCase()) ||
-        asset.name?.toLowerCase().includes(ticker.toLowerCase())
+    const query = ticker.toLowerCase();
+    return (existingAssets || [])
+      .filter(asset =>
+        asset.ticker.toLowerCase().includes(query) ||
+        asset.name?.toLowerCase().includes(query)
       )
       .slice(0, 5);
+  }, [ticker, pickedTicker, existingAssets]);
 
-    setSuggestions(filtered);
-  }, [ticker, existingAssets]);
+  const handleClose = () => {
+    setSubmitError(null);
+    onClose();
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!ticker.trim()) return;
 
     setIsLoading(true);
+    setSubmitError(null);
     try {
       await onAdd({
         assetTicker: ticker.toUpperCase().trim(),
         targetPrice: targetPrice ? parseFloat(targetPrice) : null,
         notes: notes.trim() || null,
       });
-      
+
       // Reset form
       setTicker('');
       setTargetPrice('');
       setNotes('');
+      setPickedTicker(null);
       onClose();
     } catch (error) {
       console.error('Error adding to watchlist:', error);
+      setSubmitError(error.message || 'No se pudo añadir el activo a la watchlist');
     } finally {
       setIsLoading(false);
     }
@@ -53,7 +60,7 @@ export default function AddWatchlistModal({ isOpen, onClose, onAdd, existingAsse
 
   const handleSuggestionClick = (asset) => {
     setTicker(asset.ticker);
-    setSuggestions([]);
+    setPickedTicker(asset.ticker);
   };
 
   if (!isOpen) return null;
@@ -62,7 +69,7 @@ export default function AddWatchlistModal({ isOpen, onClose, onAdd, existingAsse
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
       <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 w-full max-w-md relative">
         <button
-          onClick={onClose}
+          onClick={handleClose}
           className="absolute top-4 right-4 text-zinc-400 hover:text-white transition-colors"
         >
           <CloseIcon className="w-5 h-5" />
@@ -118,7 +125,8 @@ export default function AddWatchlistModal({ isOpen, onClose, onAdd, existingAsse
             </label>
             <input
               type="number"
-              step="0.01"
+              step="any"
+              min="0"
               value={targetPrice}
               onChange={(e) => setTargetPrice(e.target.value)}
               className="w-full bg-zinc-800 text-white border border-zinc-700 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500"
@@ -142,10 +150,12 @@ export default function AddWatchlistModal({ isOpen, onClose, onAdd, existingAsse
             />
           </div>
 
+          <FormError message={submitError} />
+
           <div className="flex gap-3 pt-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               className="flex-1 px-4 py-2 bg-zinc-800 text-zinc-300 rounded-lg hover:bg-zinc-700 transition-colors"
             >
               Cancelar

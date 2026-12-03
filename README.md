@@ -25,6 +25,8 @@ Variables de entorno:
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Base de datos (en local puede usarse `file:local.db` sin token) |
 | `JWT_SECRET` | Firma de los tokens de sesión (obligatoria en producción) |
 | `TWELVE_DATA_API_KEY` | Precios de acciones y forex |
+| `TWELVE_DATA_CREDITS_PER_MINUTE` | Opcional. Créditos por minuto del plan de Twelve Data (por defecto 8, el plan gratuito) |
+| `REGISTRATION_DISABLED` | Opcional. Con `true` no se admiten cuentas nuevas |
 | `COINGECKO_API_URL` | Opcional, por defecto la API pública de CoinGecko |
 | `CRON_SECRET` | Autoriza las llamadas de los cron jobs |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Backups en Cloudflare R2 (ver `scripts/db/README.md`) |

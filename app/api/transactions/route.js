@@ -5,10 +5,17 @@ import {
   createTransaction,
   findTransactionsByUser,
 } from '@/lib/repository/transaction.repository';
-import { findAssetByTicker, findAssetsByTickers, upsertAsset } from '@/lib/repository/asset.repository';
+import {
+  findAssetByTicker,
+  findAssetsByTickers,
+  setAssetsActive,
+  upsertAsset,
+} from '@/lib/repository/asset.repository';
 import { jsonError, readJsonBody, validationError } from '@/lib/api/http';
 import { validateNewTransaction, TRANSACTION_TYPES } from '@/lib/validation/transaction';
 import { normalizeTicker, toValidDate } from '@/lib/validation/common';
+import { checkSellCoverage } from '@/lib/utils/portfolio';
+import { formatCoverageQuantity } from '@/lib/utils/transactionRules';
 
 function parseNonNegativeInt(value, fallback) {
   const number = parseInt(value ?? '', 10);
@@ -21,7 +28,7 @@ function parseNonNegativeInt(value, fallback) {
  */
 export async function GET(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const { searchParams } = new URL(request.url);
@@ -65,7 +72,7 @@ export async function GET(request) {
  */
 export async function POST(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const validation = validateNewTransaction((await readJsonBody(request)) || {});
@@ -73,9 +80,31 @@ export async function POST(request) {
 
     const { ticker, type, assetType, quantity, pricePerUnit, fees, date } = validation.data;
 
+    // Una venta no puede superar lo que hay en cartera de ese activo en su fecha
+    if (type === 'SELL') {
+      const current = await findTransactionsByUser(auth.userId, { ticker });
+      const simulated = [
+        ...current,
+        { id: Number.MAX_SAFE_INTEGER, assetTicker: ticker, type, quantity, pricePerUnit, fees, date },
+      ];
+      const coverage = checkSellCoverage(current, simulated);
+
+      if (!coverage.ok) {
+        const available = Math.max(0, quantity - coverage.missingQuantity);
+        return jsonError(
+          `No puedes vender ${formatCoverageQuantity(quantity)} ${ticker}: en esa fecha solo tienes ${formatCoverageQuantity(available)}`,
+          400
+        );
+      }
+    }
+
     const existingAsset = await findAssetByTicker(ticker);
     if (!existingAsset) {
       await upsertAsset({ ticker, type: assetType });
+    } else if (existingAsset.isActive === false) {
+      // El cron desactiva los assets sin posiciones; al volver a operar hay que reactivarlo
+      // para que su precio se actualice de nuevo.
+      await setAssetsActive([ticker], true);
     }
 
     const created = await createTransaction({

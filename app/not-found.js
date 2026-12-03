@@ -1,4 +1,5 @@
 import Link from "next/link";
+import DashboardLink from "@/components/DashboardLink";
 
 export default function NotFound() {
   return (
@@ -44,12 +45,9 @@ export default function NotFound() {
             >
               Volver al inicio
             </Link>
-            <Link 
-              href="/dashboard"
-              className="btn-secondary px-8 py-4 transition-all duration-300"
-            >
+            <DashboardLink className="btn-secondary px-8 py-4 transition-all duration-300">
               Ir al Dashboard
-            </Link>
+            </DashboardLink>
           </div>
 
           {/* Decorative stats */}

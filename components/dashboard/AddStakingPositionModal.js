@@ -3,24 +3,38 @@
 import { useMemo, useState } from 'react';
 import { CloseIcon, PlusIcon } from '@/components/icons';
 import { formatCoin as formatCoinShared } from '@/lib/utils/formatters';
+import { todayInputValue } from '@/lib/hooks/formHelpers';
+import FormError from './FormError';
 
 const formatCoin = (value) => formatCoinShared(value, { maximumFractionDigits: 6 });
 
-export default function AddStakingPositionModal({ isOpen, onClose, onSubmit, assets = [], holdings = [] }) {
-  const [formData, setFormData] = useState({
+function initialForm() {
+  return {
     assetTicker: '',
     amountStaked: '',
     manualApy: '',
     lockPeriodDays: '0',
-    startDate: new Date().toISOString().split('T')[0],
-  });
+    startDate: todayInputValue(),
+  };
+}
+
+/**
+ * Se monta al abrirse (ver app/dashboard/staking/page.js), así el formulario y la fecha por
+ * defecto son siempre los del momento de apertura.
+ */
+export default function AddStakingPositionModal({ isOpen, onClose, onSubmit, assets = [], holdings = [] }) {
+  const [formData, setFormData] = useState(initialForm);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
 
   const selectedHolding = useMemo(() => {
     return holdings.find((item) => item.ticker === formData.assetTicker) || null;
   }, [holdings, formData.assetTicker]);
 
-  const maxAvailable = Number(selectedHolding?.quantity || 0);
+  // Lo que se puede stakear es lo que hay en cartera menos lo que ya está en staking.
+  // `available` lo calcula el servidor; si no viniera, se usa la cantidad total.
+  const alreadyStaked = Number(selectedHolding?.staked || 0);
+  const maxAvailable = Math.max(0, Number(selectedHolding?.available ?? selectedHolding?.quantity ?? 0));
   const currentAmount = Number(formData.amountStaked || 0);
   const sliderPercent = maxAvailable > 0
     ? Math.min(100, Math.max(0, (currentAmount / maxAvailable) * 100))
@@ -50,13 +64,7 @@ export default function AddStakingPositionModal({ isOpen, onClose, onSubmit, ass
   };
 
   const resetForm = () => {
-    setFormData({
-      assetTicker: '',
-      amountStaked: '',
-      manualApy: '',
-      lockPeriodDays: '0',
-      startDate: new Date().toISOString().split('T')[0],
-    });
+    setFormData(initialForm());
   };
 
   const handleSubmit = async (event) => {
@@ -67,6 +75,7 @@ export default function AddStakingPositionModal({ isOpen, onClose, onSubmit, ass
     }
 
     setIsSubmitting(true);
+    setSubmitError(null);
 
     try {
       await onSubmit({
@@ -81,6 +90,7 @@ export default function AddStakingPositionModal({ isOpen, onClose, onSubmit, ass
       onClose();
     } catch (error) {
       console.error('Error creando staking:', error);
+      setSubmitError(error.message || 'No fue posible crear la posición');
     } finally {
       setIsSubmitting(false);
     }
@@ -136,6 +146,9 @@ export default function AddStakingPositionModal({ isOpen, onClose, onSubmit, ass
             {formData.assetTicker && (
               <p className="mt-2 text-xs text-zinc-400">
                 Disponible: <span className="font-medium text-cyan-300">{formatCoin(maxAvailable)} {formData.assetTicker}</span>
+                {alreadyStaked > 0 && (
+                  <span className="text-zinc-500"> · ya en staking: {formatCoin(alreadyStaked)} {formData.assetTicker}</span>
+                )}
               </p>
             )}
           </div>
@@ -228,11 +241,14 @@ export default function AddStakingPositionModal({ isOpen, onClose, onSubmit, ass
                 name="startDate"
                 value={formData.startDate}
                 onChange={handleChange}
+                max={todayInputValue()}
                 required
                 className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none"
               />
             </div>
           </div>
+
+          <FormError message={submitError} />
 
           <div className="flex items-center justify-end gap-3 pt-2">
             <button

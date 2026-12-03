@@ -5,7 +5,7 @@ import { jsonError, parsePositiveInt, readJsonBody, validationError } from '@/li
 import { validateCurrencyExchangeUpdate } from '@/lib/validation/currencyExchange';
 
 async function loadOwnedExchange(request, params) {
-  const auth = requireUser(request);
+  const auth = await requireUser(request);
   if (auth.error) return { error: auth.error };
 
   const { id } = await params;

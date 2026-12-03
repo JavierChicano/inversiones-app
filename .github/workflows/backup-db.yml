@@ -19,7 +19,10 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{}' \
             --fail \
-            --show-error
+            --show-error \
+            --silent \
+            --output /dev/null \
+            --write-out "HTTP %{http_code}\n"
 
       - name: Verificar resultado
         if: success()

@@ -3,12 +3,11 @@
 import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import DashboardLink from './DashboardLink';
 import { UserIcon, WalletGrowthIcon } from './icons';
 
 export default function Navbar() {
   const { user, isAuthenticated, logout, openAuthModal } = useAuth();
-  const pathname = usePathname();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const dropdownRef = useRef(null);
@@ -76,12 +75,9 @@ export default function Navbar() {
             </Link>
 
             {isAuthenticated ? (
-              <Link
-                href="/dashboard"
-                className="btn-primary hidden sm:inline-flex"
-              >
+              <DashboardLink className="btn-primary hidden sm:inline-flex">
                 Ir al dashboard
-              </Link>
+              </DashboardLink>
             ) : (
               <button
                 onClick={openAuthModal}
@@ -111,13 +107,13 @@ export default function Navbar() {
                         {user?.email}
                       </p>
                     </div>
-                    <Link
+                    <DashboardLink
                       href="/dashboard/profile"
                       onClick={() => setIsDropdownOpen(false)}
                       className="block px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-800 transition-colors"
                     >
                       Perfil
-                    </Link>
+                    </DashboardLink>
                     <button
                       onClick={() => {
                         logout();

@@ -4,13 +4,43 @@ import Amount from '../Amount';
 
 import { useState, useEffect, useRef } from 'react';
 import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
+import { readApiError, todayInputValue } from '@/lib/hooks/formHelpers';
 import { formatUsd as formatCurrency } from '@/lib/utils/formatters';
+import FormError from './FormError';
 
-export default function TransactionsTable({ data, onTransactionUpdated }) {
+const QUANTITY_EPSILON = 1e-8;
+const NETWORK_ERROR = 'No se pudo conectar con el servidor. Inténtalo de nuevo.';
+
+/**
+ * Unidades de un ticker que quedan realmente en cartera (compras − ventas, mínimo 0).
+ * Debe calcularse con TODAS las transacciones, no con las filtradas de la tabla.
+ */
+function remainingQuantity(transactions, ticker) {
+  let quantity = 0;
+
+  for (const tx of transactions || []) {
+    if (tx.assetTicker !== ticker) continue;
+    const amount = Number(tx.quantity) || 0;
+    if (tx.type === 'BUY') quantity += amount;
+    else if (tx.type === 'SELL') quantity -= amount;
+  }
+
+  if (quantity < QUANTITY_EPSILON) return 0;
+  return Number(quantity.toFixed(8));
+}
+
+/**
+ * @param {Array} data - Transacciones a mostrar (pueden venir filtradas).
+ * @param {Array} [allTransactions] - Todas las transacciones del usuario; se usan para saber
+ *   cuánto queda en cartera al vender. Si no se pasa, se usa `data`.
+ */
+export default function TransactionsTable({ data, allTransactions, onTransactionUpdated }) {
   const [openMenuId, setOpenMenuId] = useState(null);
   const [sellModalData, setSellModalData] = useState(null);
   const [editModalData, setEditModalData] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
+  const [deleteError, setDeleteError] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const menuRef = useRef(null);
   const itemsPerPage = 15;
@@ -107,6 +137,11 @@ export default function TransactionsTable({ data, onTransactionUpdated }) {
     .reduce((sum, tx) => sum + (tx.quantity * tx.pricePerUnit - (tx.fees || 0)), 0);
 
   const handleDelete = async (transactionId) => {
+    if (isDeleting) return;
+
+    setIsDeleting(true);
+    setDeleteError(null);
+
     try {
       const token = localStorage.getItem('auth_token');
       const response = await fetch(`/api/transactions/${transactionId}`, {
@@ -120,10 +155,13 @@ export default function TransactionsTable({ data, onTransactionUpdated }) {
         setDeleteConfirm(null);
         if (onTransactionUpdated) onTransactionUpdated();
       } else {
-        console.error('Error deleting transaction');
+        setDeleteError(await readApiError(response, 'No se pudo eliminar la transacción'));
       }
     } catch (error) {
       console.error('Error:', error);
+      setDeleteError(NETWORK_ERROR);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -251,6 +289,7 @@ export default function TransactionsTable({ data, onTransactionUpdated }) {
                             </button>
                             <button
                               onClick={() => {
+                                setDeleteError(null);
                                 setDeleteConfirm(transaction);
                                 setOpenMenuId(null);
                               }}
@@ -318,84 +357,114 @@ export default function TransactionsTable({ data, onTransactionUpdated }) {
         )}
       </div>
 
-      {/* Modales */}
-      <SellModal 
-        transaction={sellModalData} 
-        onClose={() => setSellModalData(null)}
-        onSuccess={() => {
-          setSellModalData(null);
-          if (onTransactionUpdated) onTransactionUpdated();
-        }}
-      />
+      {/* Modales: se montan solo mientras están abiertos y con `key`, así cada apertura
+          empieza con el estado limpio y no arrastra datos de la transacción anterior. */}
+      {sellModalData && (
+        <SellModal
+          key={sellModalData.id}
+          transaction={sellModalData}
+          availableQuantity={remainingQuantity(allTransactions || data, sellModalData.assetTicker)}
+          onClose={() => setSellModalData(null)}
+          onSuccess={() => {
+            setSellModalData(null);
+            if (onTransactionUpdated) onTransactionUpdated();
+          }}
+        />
+      )}
 
-      <EditModal 
-        transaction={editModalData}
-        onClose={() => setEditModalData(null)}
-        onSuccess={() => {
-          setEditModalData(null);
-          if (onTransactionUpdated) onTransactionUpdated();
-        }}
-      />
+      {editModalData && (
+        <EditModal
+          key={editModalData.id}
+          transaction={editModalData}
+          onClose={() => setEditModalData(null)}
+          onSuccess={() => {
+            setEditModalData(null);
+            if (onTransactionUpdated) onTransactionUpdated();
+          }}
+        />
+      )}
 
-      <DeleteConfirmModal
-        transaction={deleteConfirm}
-        onClose={() => setDeleteConfirm(null)}
-        onConfirm={() => handleDelete(deleteConfirm.id)}
-      />
+      {deleteConfirm && (
+        <DeleteConfirmModal
+          transaction={deleteConfirm}
+          error={deleteError}
+          loading={isDeleting}
+          onClose={() => setDeleteConfirm(null)}
+          onConfirm={() => handleDelete(deleteConfirm.id)}
+        />
+      )}
     </>
   );
 }
 
 // Modal para vender
-function SellModal({ transaction, onClose, onSuccess }) {
+function SellModal({ transaction, availableQuantity, onClose, onSuccess }) {
   const [sellType, setSellType] = useState('total');
   const [quantity, setQuantity] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(todayInputValue);
   const [pricePerUnit, setPricePerUnit] = useState('');
   const [fees, setFees] = useState('0');
   const [loading, setLoading] = useState(false);
-  const [loadingPrice, setLoadingPrice] = useState(false);
+  const [loadingPrice, setLoadingPrice] = useState(true);
+  const [submitError, setSubmitError] = useState(null);
   const backdropProps = useBackdropClose(onClose);
 
-  // Obtener precio actual del asset cuando se abre el modal
+  const ticker = transaction.assetTicker;
+
+  // Lo máximo que se puede vender desde esta fila: su cantidad original, pero nunca más de lo
+  // que queda en cartera de ese ticker (parte puede haberse vendido ya).
+  const maxSellQuantity = Math.min(Number(transaction.quantity) || 0, availableQuantity);
+  const nothingToSell = maxSellQuantity <= 0;
+
+  // Precio actual del asset al abrir el modal. Si el modal se cierra (o se abre para otro
+  // activo) antes de que llegue la respuesta, esta se descarta.
   useEffect(() => {
-    if (transaction) {
-      const fetchCurrentPrice = async () => {
-        setLoadingPrice(true);
-        try {
-          const token = localStorage.getItem('auth_token');
-          const response = await fetch(`/api/assets/${transaction.assetTicker}`, {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-            },
-          });
+    let ignore = false;
 
-          if (response.ok) {
-            const data = await response.json();
-            if (data.currentPrice) {
-              setPricePerUnit(data.currentPrice.toString());
-            }
+    const fetchCurrentPrice = async () => {
+      try {
+        const token = localStorage.getItem('auth_token');
+        const response = await fetch(`/api/assets/${encodeURIComponent(ticker)}`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          if (!ignore && data.currentPrice) {
+            setPricePerUnit(data.currentPrice.toString());
           }
-        } catch (error) {
-          console.error('Error fetching current price:', error);
-        } finally {
-          setLoadingPrice(false);
         }
-      };
+      } catch (error) {
+        console.error('Error fetching current price:', error);
+      } finally {
+        if (!ignore) setLoadingPrice(false);
+      }
+    };
 
-      fetchCurrentPrice();
-    }
-  }, [transaction]);
+    fetchCurrentPrice();
 
-  if (!transaction) return null;
+    return () => {
+      ignore = true;
+    };
+  }, [ticker]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading || nothingToSell) return;
+
+    const sellQuantity = sellType === 'total' ? maxSellQuantity : parseFloat(quantity);
+    if (!(sellQuantity > 0) || sellQuantity > maxSellQuantity + QUANTITY_EPSILON) {
+      setSubmitError(`La cantidad debe estar entre 0 y ${maxSellQuantity}`);
+      return;
+    }
+
     setLoading(true);
+    setSubmitError(null);
 
     try {
       const token = localStorage.getItem('auth_token');
-      const sellQuantity = sellType === 'total' ? transaction.quantity : parseFloat(quantity);
 
       const response = await fetch('/api/transactions', {
         method: 'POST',
@@ -404,21 +473,24 @@ function SellModal({ transaction, onClose, onSuccess }) {
           'Authorization': `Bearer ${token}`,
         },
         body: JSON.stringify({
-          ticker: transaction.assetTicker,
+          ticker,
           type: 'SELL',
           assetType: transaction.asset?.type || 'STOCK',
           quantity: sellQuantity,
           pricePerUnit: parseFloat(pricePerUnit),
-          fees: parseFloat(fees),
+          fees: parseFloat(fees) || 0,
           date: date,
         }),
       });
 
       if (response.ok) {
         onSuccess();
+      } else {
+        setSubmitError(await readApiError(response, 'No se pudo registrar la venta'));
       }
     } catch (error) {
       console.error('Error:', error);
+      setSubmitError(NETWORK_ERROR);
     } finally {
       setLoading(false);
     }
@@ -427,9 +499,15 @@ function SellModal({ transaction, onClose, onSuccess }) {
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" {...backdropProps}>
       <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 max-w-md w-full" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-xl font-bold text-white mb-4">Vender {transaction.assetTicker}</h3>
-        
+        <h3 className="text-xl font-bold text-white mb-4">Vender {ticker}</h3>
+
         <form onSubmit={handleSubmit} className="space-y-4">
+          {nothingToSell && (
+            <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+              No quedan unidades de {ticker} en cartera: ya se han vendido.
+            </p>
+          )}
+
           <div>
             <label className="block text-sm font-medium text-zinc-300 mb-2">Tipo de Venta</label>
             <div className="flex gap-4">
@@ -441,7 +519,7 @@ function SellModal({ transaction, onClose, onSuccess }) {
                   onChange={(e) => setSellType(e.target.value)}
                   className="text-primary"
                 />
-                <span className="text-white">Total ({transaction.quantity})</span>
+                <span className="text-white">Total ({maxSellQuantity})</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -464,11 +542,12 @@ function SellModal({ transaction, onClose, onSuccess }) {
                 step="any"
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
-                max={transaction.quantity}
+                min="0"
+                max={maxSellQuantity}
                 required
                 className="w-full px-3 py-2 bg-zinc-800 border border-zinc-700 rounded-lg text-white"
               />
-              <p className="text-xs text-zinc-500 mt-1">Máximo: {transaction.quantity}</p>
+              <p className="text-xs text-zinc-500 mt-1">Máximo: {maxSellQuantity}</p>
             </div>
           )}
 
@@ -514,6 +593,8 @@ function SellModal({ transaction, onClose, onSuccess }) {
             />
           </div>
 
+          <FormError message={submitError} />
+
           <div className="flex gap-3 pt-4">
             <button
               type="button"
@@ -524,8 +605,8 @@ function SellModal({ transaction, onClose, onSuccess }) {
             </button>
             <button
               type="submit"
-              disabled={loading}
-              className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors disabled:opacity-50"
+              disabled={loading || nothingToSell}
+              className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? 'Vendiendo...' : 'Vender'}
             </button>
@@ -536,36 +617,25 @@ function SellModal({ transaction, onClose, onSuccess }) {
   );
 }
 
-// Modal para editar
+// Modal para editar (se monta con `key` por transacción: el estado inicial sale de las props)
 function EditModal({ transaction, onClose, onSuccess }) {
-  const [formData, setFormData] = useState({
-    type: '',
-    quantity: '',
-    pricePerUnit: '',
-    fees: '',
-    date: '',
-  });
+  const [formData, setFormData] = useState(() => ({
+    type: transaction.type,
+    quantity: transaction.quantity.toString(),
+    pricePerUnit: transaction.pricePerUnit.toString(),
+    fees: (transaction.fees || 0).toString(),
+    date: new Date(transaction.date).toISOString().split('T')[0],
+  }));
   const [loading, setLoading] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
   const backdropProps = useBackdropClose(onClose);
-
-  // Inicializar form data cuando cambia la transacción
-  useEffect(() => {
-    if (transaction) {
-      setFormData({
-        type: transaction.type,
-        quantity: transaction.quantity.toString(),
-        pricePerUnit: transaction.pricePerUnit.toString(),
-        fees: (transaction.fees || 0).toString(),
-        date: new Date(transaction.date).toISOString().split('T')[0],
-      });
-    }
-  }, [transaction]);
-
-  if (!transaction) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
+
     setLoading(true);
+    setSubmitError(null);
 
     try {
       const token = localStorage.getItem('auth_token');
@@ -579,26 +649,20 @@ function EditModal({ transaction, onClose, onSuccess }) {
           type: formData.type,
           quantity: parseFloat(formData.quantity),
           pricePerUnit: parseFloat(formData.pricePerUnit),
-          fees: parseFloat(formData.fees),
+          // Con el campo vacío parseFloat da NaN, que viaja como null y la API lo rechaza
+          fees: parseFloat(formData.fees) || 0,
           date: formData.date,
         }),
       });
 
       if (response.ok) {
-        // Resetear formulario antes de cerrar
-        setFormData({
-          type: '',
-          quantity: '',
-          pricePerUnit: '',
-          fees: '',
-          date: '',
-        });
         onSuccess();
       } else {
-        console.error('Error updating transaction');
+        setSubmitError(await readApiError(response, 'No se pudo guardar la transacción'));
       }
     } catch (error) {
       console.error('Error:', error);
+      setSubmitError(NETWORK_ERROR);
     } finally {
       setLoading(false);
     }
@@ -668,6 +732,8 @@ function EditModal({ transaction, onClose, onSuccess }) {
             />
           </div>
 
+          <FormError message={submitError} />
+
           <div className="flex gap-3 pt-4">
             <button
               type="button"
@@ -691,10 +757,8 @@ function EditModal({ transaction, onClose, onSuccess }) {
 }
 
 // Modal de confirmación de borrado
-function DeleteConfirmModal({ transaction, onClose, onConfirm }) {
+function DeleteConfirmModal({ transaction, error, loading, onClose, onConfirm }) {
   const backdropProps = useBackdropClose(onClose);
-
-  if (!transaction) return null;
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" {...backdropProps}>
@@ -704,7 +768,9 @@ function DeleteConfirmModal({ transaction, onClose, onConfirm }) {
           ¿Estás seguro de que deseas eliminar esta transacción de <span className="font-semibold text-white">{transaction.assetTicker}</span>?
         </p>
         <p className="text-zinc-500 text-sm mb-6">Esta acción no se puede deshacer.</p>
-        
+
+        <FormError message={error} className="mb-6" />
+
         <div className="flex gap-3">
           <button
             onClick={onClose}
@@ -714,9 +780,10 @@ function DeleteConfirmModal({ transaction, onClose, onConfirm }) {
           </button>
           <button
             onClick={onConfirm}
-            className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
+            disabled={loading}
+            className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Eliminar
+            {loading ? 'Eliminando...' : 'Eliminar'}
           </button>
         </div>
       </div>

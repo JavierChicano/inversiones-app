@@ -1,9 +1,8 @@
 'use client';
 
-import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useSyncExternalStore } from 'react';
+import { PRIVACY_HTML_ATTR, PRIVACY_STORAGE_KEY } from '@/lib/privacyMode';
 
-export const PRIVACY_STORAGE_KEY = 'privacy-mode';
-const HTML_ATTR = 'data-privacy';
 const CHANGE_EVENT = 'privacy-mode-change';
 
 const PrivacyContext = createContext(null);
@@ -31,13 +30,21 @@ function subscribe(callback) {
  *
  * La fuente de verdad es localStorage. El atributo en <html> lo fija un script inline
  * en app/layout.js antes del primer pintado (evita el parpadeo al recargar) y aquí se
- * actualiza al cambiar el modo.
+ * mantiene alineado con el modo guardado.
  */
 export function PrivacyProvider({ children }) {
   const hidden = useSyncExternalStore(subscribe, readStored, () => false);
 
+  // Reaplica el atributo tras hidratar y cuando el modo cambia desde otra pestaña. También cubre
+  // el caso en que React restablece los atributos de <html> (remontaje de Strict Mode en desarrollo).
+  // Se lee el valor guardado y no `hidden`: durante la hidratación `hidden` todavía vale `false`
+  // y escribirlo quitaría por un instante el difuminado que puso el script inline.
+  useLayoutEffect(() => {
+    document.documentElement.setAttribute(PRIVACY_HTML_ATTR, readStored() ? 'on' : 'off');
+  }, [hidden]);
+
   const setPrivacy = useCallback((value) => {
-    document.documentElement.setAttribute(HTML_ATTR, value ? 'on' : 'off');
+    document.documentElement.setAttribute(PRIVACY_HTML_ATTR, value ? 'on' : 'off');
     try {
       localStorage.setItem(PRIVACY_STORAGE_KEY, value ? 'on' : 'off');
     } catch {

@@ -7,7 +7,7 @@ import { findAllOpenLeveragedTickers } from '@/lib/repository/leverage.repositor
 import { findAllUserIds } from '@/lib/repository/user.repository';
 import { createSnapshots } from '@/lib/repository/portfolio.repository';
 import { jsonError } from '@/lib/api/http';
-import { QUANTITY_EPSILON, buildHoldings, buildPortfolio, summarizeOpenPositions } from '@/lib/utils/portfolio';
+import { buildPortfolio, getOpenTickers, summarizeOpenPositions } from '@/lib/utils/portfolio';
 
 const FX_TICKER = 'EURUSD';
 
@@ -36,11 +36,26 @@ export async function POST(request) {
       findAllUserIds(),
     ]);
 
-    // 1. Estado de assets
-    const holdings = buildHoldings(allTransactions);
+    // Cartera de cada usuario por separado (mismo motor que el dashboard)
+    const transactionsByUser = new Map();
+    for (const tx of allTransactions) {
+      if (!transactionsByUser.has(tx.userId)) transactionsByUser.set(tx.userId, []);
+      transactionsByUser.get(tx.userId).push(tx);
+    }
+
+    const portfolioByUser = new Map();
+    for (const [userId, userTransactions] of transactionsByUser) {
+      portfolioByUser.set(userId, buildPortfolio(userTransactions));
+    }
+
+    // 1. Estado de assets: siguen activos los que algún usuario tiene abiertos. Se decide usuario a
+    // usuario: sumando las tenencias de todos, un saldo negativo de uno (datos antiguos con ventas
+    // de más) anulaba la posición real de otro y el asset dejaba de actualizarse para ambos.
     const tickersToKeepActive = new Set([FX_TICKER]);
-    for (const [ticker, quantity] of Object.entries(holdings)) {
-      if (quantity > QUANTITY_EPSILON) tickersToKeepActive.add(ticker.trim());
+    for (const portfolio of portfolioByUser.values()) {
+      for (const ticker of getOpenTickers(portfolio)) {
+        tickersToKeepActive.add(String(ticker).trim());
+      }
     }
     for (const ticker of watchlistTickers) {
       tickersToKeepActive.add(String(ticker).trim());
@@ -79,12 +94,6 @@ export async function POST(request) {
       priceMap[asset.ticker] = asset.currentPrice || 0;
     }
 
-    const transactionsByUser = new Map();
-    for (const tx of allTransactions) {
-      if (!transactionsByUser.has(tx.userId)) transactionsByUser.set(tx.userId, []);
-      transactionsByUser.get(tx.userId).push(tx);
-    }
-
     const snapshotResults = [];
     const rowsToInsert = [];
 
@@ -95,7 +104,7 @@ export async function POST(request) {
         continue;
       }
 
-      const portfolio = buildPortfolio(userTransactions);
+      const portfolio = portfolioByUser.get(userId);
       const { totalCurrentValue, currentInvested } = summarizeOpenPositions(portfolio, { priceMap, now });
 
       rowsToInsert.push({ userId, date: now, totalInvested: currentInvested, totalValue: totalCurrentValue });
@@ -105,13 +114,19 @@ export async function POST(request) {
     try {
       await createSnapshots(rowsToInsert);
     } catch (error) {
+      // Sin snapshots guardados el cron ha fallado: se responde 500 para que el workflow lo marque
       console.error('Error guardando snapshots:', error);
-      for (const result of snapshotResults) {
-        if (result.success) {
-          result.success = false;
-          result.error = error.message;
-        }
-      }
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'No se pudieron guardar los snapshots',
+          details: error.message,
+          assetsDeactivated: tickersToDeactivate.length,
+          assetsActivated: tickersToActivate.length,
+          snapshots: 0,
+        },
+        { status: 500 }
+      );
     }
 
     const successfulSnapshots = snapshotResults.filter((result) => result.success);

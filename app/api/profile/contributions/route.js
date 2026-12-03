@@ -13,7 +13,7 @@ import { buildContributionSeries, flowsFromExchanges, flowsFromTransactions } fr
  */
 export async function GET(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const exchanges = await CurrencyExchangeRepository.getByUserId(auth.userId);

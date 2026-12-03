@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
+import { NextRequest } from 'next/server';
 import { db } from '@/lib/db/index';
 import { users } from '@/lib/db/schema';
 import { POST as register } from '@/app/api/auth/register/route';
@@ -104,6 +105,45 @@ describe('/api/auth/verify', () => {
 
     const viaBody = await call(verifyPost, '/api/auth/verify', { method: 'POST', body: { token } });
     expect(viaBody.status).toBe(200);
+  });
+
+  test('GET alinea la cookie de sesión con el token cuando falta o es distinta', async () => {
+    const { token, authHeaders } = await createTestUser();
+    const verify = (cookie) => verifyGet(new NextRequest('http://localhost:3000/api/auth/verify', {
+      headers: { ...authHeaders, ...(cookie ? { cookie } : {}) },
+    }));
+
+    const withoutCookie = await verify();
+    expect(withoutCookie.status).toBe(200);
+    const setCookie = withoutCookie.headers.get('set-cookie');
+    expect(setCookie).toContain(`auth_token=${token}`);
+    expect(setCookie).toMatch(/HttpOnly/i);
+
+    // La cookie no vive más que el token (7 días recién emitido).
+    const maxAge = Number(/Max-Age=(\d+)/i.exec(setCookie)[1]);
+    expect(maxAge).toBeGreaterThan(604800 - 60);
+    expect(maxAge).toBeLessThanOrEqual(604800);
+
+    const staleCookie = await verify('auth_token=otro-token');
+    expect(staleCookie.headers.get('set-cookie')).toContain(`auth_token=${token}`);
+
+    const inSync = await verify(`auth_token=${token}`);
+    expect(inSync.status).toBe(200);
+    expect(inSync.headers.get('set-cookie')).toBeNull();
+  });
+
+  test('un token rechazado o enviado en el cuerpo nunca toca la cookie', async () => {
+    const { token } = await createTestUser();
+
+    const rejected = await verifyGet(new NextRequest('http://localhost:3000/api/auth/verify', {
+      headers: { Authorization: 'Bearer nope', cookie: `auth_token=${token}` },
+    }));
+    expect(rejected.status).toBe(401);
+    expect(rejected.headers.get('set-cookie')).toBeNull();
+
+    const viaBody = await verifyPost(makeRequest('/api/auth/verify', { method: 'POST', body: { token } }));
+    expect(viaBody.status).toBe(200);
+    expect(viaBody.headers.get('set-cookie')).toBeNull();
   });
 
   test('token ausente, inválido o de usuario borrado', async () => {

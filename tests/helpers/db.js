@@ -7,6 +7,8 @@ import { generateToken } from '@/lib/auth/jwt';
 import { hashPassword } from '@/lib/auth/password';
 
 const TABLES_IN_DELETE_ORDER = [
+  'rate_limits',
+  'revoked_tokens',
   'leveraged_positions',
   'staking_events',
   'staking_positions',

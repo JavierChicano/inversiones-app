@@ -10,7 +10,7 @@ import { validateNewWatchlistItem } from '@/lib/validation/watchlist';
  */
 export async function GET(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const userWatchlist = await findAllWatchlistByUser(auth.userId);
@@ -46,7 +46,7 @@ export async function GET(request) {
  */
 export async function POST(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const validation = validateNewWatchlistItem((await readJsonBody(request)) || {});

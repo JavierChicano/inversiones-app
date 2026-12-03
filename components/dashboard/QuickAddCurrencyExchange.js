@@ -3,18 +3,29 @@
 import { useState } from 'react';
 import { PlusIcon, CloseIcon } from '../icons';
 import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
+import { todayInputValue } from '@/lib/hooks/formHelpers';
 
-export default function QuickAddCurrencyExchange({ onExchangeAdded }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [formData, setFormData] = useState({
+function initialForm() {
+  return {
     fromCurrency: 'EUR',
     toCurrency: 'USD',
     amount: '',
     exchangeRate: '',
-    date: new Date().toISOString().split('T')[0],
-  });
+    date: todayInputValue(),
+  };
+}
+
+export default function QuickAddCurrencyExchange({ onExchangeAdded }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [formData, setFormData] = useState(initialForm);
   const [loading, setLoading] = useState(false);
   const backdropProps = useBackdropClose(() => setIsOpen(false));
+
+  const openModal = () => {
+    // La fecha por defecto es la del día en que se abre el formulario, no la de carga de la página
+    setFormData((prev) => ({ ...prev, date: todayInputValue() }));
+    setIsOpen(true);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -33,13 +44,7 @@ export default function QuickAddCurrencyExchange({ onExchangeAdded }) {
 
       if (response.ok) {
         setIsOpen(false);
-        setFormData({
-          fromCurrency: 'EUR',
-          toCurrency: 'USD',
-          amount: '',
-          exchangeRate: '',
-          date: new Date().toISOString().split('T')[0],
-        });
+        setFormData(initialForm());
         if (onExchangeAdded) {
           onExchangeAdded();
         }
@@ -101,7 +106,7 @@ export default function QuickAddCurrencyExchange({ onExchangeAdded }) {
   return (
     <>
       <button
-        onClick={() => setIsOpen(true)}
+        onClick={openModal}
         className="btn-primary fixed bottom-8 right-8 z-50 h-14 w-14 rounded-full p-0 shadow-lg transition-all hover:scale-110"
         title="Agregar Cambio de Divisa"
       >

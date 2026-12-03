@@ -7,7 +7,7 @@ import { validateWatchlistUpdate } from '@/lib/validation/watchlist';
 /** DELETE /api/watchlist/[id] */
 export async function DELETE(request, { params }) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const { id } = await params;
@@ -27,7 +27,7 @@ export async function DELETE(request, { params }) {
 /** PATCH /api/watchlist/[id] — actualizar precio objetivo y/o notas */
 export async function PATCH(request, { params }) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const { id } = await params;

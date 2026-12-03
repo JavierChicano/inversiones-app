@@ -5,7 +5,7 @@ import { findAssetsByTickers } from '@/lib/repository/asset.repository';
 import { findSnapshotsByUser } from '@/lib/repository/portfolio.repository';
 import { jsonError } from '@/lib/api/http';
 import { toValidDate } from '@/lib/validation/common';
-import { buildDashboardStats, buildPortfolio, sampleSeries, toTime } from '@/lib/utils/portfolio';
+import { buildDashboardStats, buildPortfolio, realizedGainAt, sampleSeries, toTime } from '@/lib/utils/portfolio';
 import { DEFAULT_EUR_USD_RATE } from '@/lib/utils/currencyExchangeMetrics';
 import { findLeveragedPositionsByUser } from '@/lib/repository/leverage.repository';
 import { enrichLeveragedPositions, summarizeLeveragedPositions } from '@/lib/utils/leverage';
@@ -23,7 +23,7 @@ function parseIntParam(value, fallback, min) {
  */
 export async function GET(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const { searchParams } = new URL(request.url);
@@ -42,11 +42,22 @@ export async function GET(request) {
     const ascending = [...snapshots].reverse();
     const sampledSnapshots = sampleSeries(ascending, { sampleEvery, maxItems: maxSnapshots });
 
-    const progression = sampledSnapshots.map((snap) => ({
+    const portfolio = buildPortfolio(userTransactions);
+
+    // Cada punto lleva el P&L realizado acumulado hasta su fecha. El valor y el coste de un
+    // snapshot solo describen las posiciones abiertas: sin esto, vender dentro del periodo
+    // haría desaparecer la ganancia (o la pérdida) del "rendimiento del periodo".
+    const realizedByPoint = realizedGainAt(
+      portfolio.realizedTrades,
+      sampledSnapshots.map((snap) => snap.date)
+    );
+
+    const progression = sampledSnapshots.map((snap, index) => ({
       date: new Date(snap.date).toISOString(),
       value: snap.totalValue,
       invested: snap.totalInvested,
       netGain: snap.totalValue - snap.totalInvested,
+      realizedGain: realizedByPoint[index],
     }));
 
     const startTime = startDate ? startDate.getTime() : null;
@@ -102,7 +113,6 @@ export async function GET(request) {
     const eurUsdRate = priceMap[FX_TICKER] > 0 ? priceMap[FX_TICKER] : DEFAULT_EUR_USD_RATE;
     const usdEurRate = 1 / eurUsdRate;
 
-    const portfolio = buildPortfolio(userTransactions);
     const { stats, stockDistribution, totalCurrentValue, currentInvested } = buildDashboardStats(portfolio, {
       priceMap,
       typeMap,
@@ -118,7 +128,8 @@ export async function GET(request) {
         date: new Date().toISOString(),
         value: totalCurrentValue,
         invested: currentInvested,
-        netGain: stats.netTotal,
+        netGain: totalCurrentValue - currentInvested,
+        realizedGain: stats.netTotal,
       });
     }
 

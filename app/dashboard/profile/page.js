@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import DashboardLayout from '@/components/dashboard/DashboardLayout';
 import ProfileSummary from '@/components/profile/ProfileSummary';
 import ContributionDisciplineChart from '@/components/profile/ContributionDisciplineChart';
 import ReportsSection from '@/components/profile/ReportsSection';
@@ -163,7 +162,7 @@ export default function ProfilePage() {
   };
 
   return (
-    <DashboardLayout>
+    <>
       <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
@@ -250,6 +249,6 @@ export default function ProfilePage() {
         isOpen={isPasswordModalOpen}
         onClose={() => setIsPasswordModalOpen(false)}
       />
-    </DashboardLayout>
+    </>
   );
 }

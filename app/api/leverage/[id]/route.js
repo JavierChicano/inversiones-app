@@ -11,7 +11,7 @@ import { validateLeveragedPositionUpdate } from '@/lib/validation/leverage';
 import { POSITION_STATUS, calculateLiquidationPrice, evaluateOpenPosition } from '@/lib/utils/leverage';
 
 async function loadOwnedPosition(request, params) {
-  const auth = requireUser(request);
+  const auth = await requireUser(request);
   if (auth.error) return { error: auth.error };
 
   const { id } = await params;

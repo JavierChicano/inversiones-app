@@ -3,23 +3,19 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
 import * as echarts from '@/lib/charts/echarts';
 import { useCache } from '@/context/CacheContext';
+import { usePrivacy } from '@/context/PrivacyContext';
 import ProgressionChartSkeleton from '@/components/dashboard/ProgressionChartSkeleton';
+import Amount from '@/components/Amount';
+import {
+  DAY_MS,
+  DEFAULT_PROGRESSION_RANGE,
+  buildProgressionRequest,
+  parseInputDate,
+  toInputDate,
+} from './progressionRange';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const MASK = '•••••';
 const inFlightProgressionRequests = new Map();
-
-function toInputDate(date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
-    date.getDate()
-  ).padStart(2, '0')}`;
-}
-
-function parseInputDate(value) {
-  if (!value) return null;
-  const [year, month, day] = value.split('-').map(Number);
-  if (!year || !month || !day) return null;
-  return new Date(year, month - 1, day);
-}
 
 function downsampleEvenly(items, maxPoints) {
   if (items.length <= maxPoints) return items;
@@ -68,28 +64,42 @@ function formatCustomLabel(inputDate) {
   });
 }
 
-export default function ProgressionChart({ data, transactions = [], exchangeRate = 1.1 }) {
+const EMPTY_LIST = [];
+
+/**
+ * `data` y `transactions` son la serie del rango por defecto (30 días) que ya trae la página.
+ * La página la deja además en la caché con la clave del gráfico (ver progressionRange.js), así
+ * que al montarse no se vuelve a pedir; los demás rangos sí se piden bajo demanda.
+ */
+export default function ProgressionChart({ data, transactions = EMPTY_LIST, exchangeRate = 1.1 }) {
   const chartRef = useRef(null);
-  const [timeRange, setTimeRange] = useState('30d'); // Por defecto 30 días
+  const [timeRange, setTimeRange] = useState(DEFAULT_PROGRESSION_RANGE);
   const [customRange, setCustomRange] = useState({ from: '', to: '' });
   const [showTransactionMarks, setShowTransactionMarks] = useState(true);
   const [seriesData, setSeriesData] = useState(data || []);
   const [seriesTransactions, setSeriesTransactions] = useState(transactions || []);
   const [isSeriesLoading, setIsSeriesLoading] = useState(false);
   const { getCachedData, setCachedData, PROGRESSION_CACHE_DURATION } = useCache();
+  const { hidden } = usePrivacy();
   const customRangeQueryKey =
     timeRange === 'custom' ? `${customRange.from || ''}|${customRange.to || ''}` : '';
 
   // Calcular tasa de conversión de USD a EUR
   const usdToEur = 1 / exchangeRate;
 
-  useEffect(() => {
-    setSeriesData(data || []);
-  }, [data]);
-
-  useEffect(() => {
-    setSeriesTransactions(transactions || []);
-  }, [transactions]);
+  // Si la página entrega una serie nueva sin remontar el gráfico, solo sustituye a la mostrada
+  // cuando se está viendo el rango por defecto (el que trae la página); con otro rango elegido
+  // no debe pisar lo que el usuario está mirando. Se deriva durante el render, no en un efecto.
+  const [syncedData, setSyncedData] = useState(data);
+  const [syncedTransactions, setSyncedTransactions] = useState(transactions);
+  if (syncedData !== data || syncedTransactions !== transactions) {
+    setSyncedData(data);
+    setSyncedTransactions(transactions);
+    if (timeRange === DEFAULT_PROGRESSION_RANGE) {
+      setSeriesData(data || []);
+      setSeriesTransactions(transactions || []);
+    }
+  }
 
   useEffect(() => {
     if (!seriesData || seriesData.length === 0) return;
@@ -116,59 +126,12 @@ export default function ProgressionChart({ data, transactions = [], exchangeRate
     const token = localStorage.getItem('auth_token');
     if (!token) return;
 
-    const now = parseInputDate(toInputDate(new Date())) || new Date();
-    let fromDate = null;
-    let toDate = new Date(now);
+    const request = buildProgressionRequest(timeRange, customRange);
+    if (!request) return;
 
-    if (timeRange === '7d') {
-      fromDate = new Date(now.getTime() - 7 * DAY_MS);
-    } else if (timeRange === '30d') {
-      fromDate = new Date(now.getTime() - 30 * DAY_MS);
-    } else if (timeRange === '3m') {
-      fromDate = new Date(now.getTime() - 90 * DAY_MS);
-    } else if (timeRange === '1y') {
-      fromDate = new Date(now.getTime() - 365 * DAY_MS);
-    } else if (timeRange === 'custom') {
-      fromDate = parseInputDate(customRange.from);
-      toDate = parseInputDate(customRange.to) || new Date(now);
-
-      if (!fromDate || !toDate) return;
-    }
-
-    const spanDays = fromDate ? Math.max(1, Math.ceil((toDate - fromDate) / DAY_MS)) : 1000;
-
-    let sampleEvery = 1;
-    let maxSnapshots = 240;
-
-    if (spanDays <= 7) {
-      sampleEvery = 1;
-      maxSnapshots = 220;
-    } else if (spanDays <= 30) {
-      sampleEvery = 1;
-      maxSnapshots = 260;
-    } else if (spanDays <= 90) {
-      sampleEvery = 2;
-      maxSnapshots = 300;
-    } else if (spanDays <= 365) {
-      sampleEvery = 4;
-      maxSnapshots = 365;
-    } else {
-      sampleEvery = 8;
-      maxSnapshots = 420;
-    }
-
-    const params = new URLSearchParams({
-      onlyProgression: '1',
-      sampleEvery: String(sampleEvery),
-      maxSnapshots: String(maxSnapshots),
-    });
-
-    if (fromDate) {
-      params.set('startDate', fromDate.toISOString());
-      params.set('endDate', toDate.toISOString());
-    }
-
-    const cacheKey = `dashboard-progression:${params.toString()}`;
+    // Para el rango por defecto la página ya dejó aquí la serie que cargó (misma clave), así
+    // que al montar el gráfico no se repite la petición.
+    const { params, cacheKey } = request;
     const cached = getCachedData(cacheKey);
     if (cached) {
       setSeriesData(cached.progression || []);
@@ -251,6 +214,8 @@ export default function ProgressionChart({ data, transactions = [], exchangeRate
           date: parsedDate,
           value: Number.isFinite(item.value) ? item.value * usdToEur : null,
           invested: Number.isFinite(item.invested) ? item.invested * usdToEur : null,
+          // P&L realizado acumulado (ventas) hasta ese punto; si el servidor no lo envía, 0
+          realized: Number.isFinite(item.realizedGain) ? item.realizedGain * usdToEur : 0,
         };
       })
       .filter((item) => Number.isFinite(item.ts))
@@ -332,6 +297,7 @@ export default function ProgressionChart({ data, transactions = [], exchangeRate
 
     const values = sampledSnapshots.map((snapshot) => snapshot.value);
     const invested = sampledSnapshots.map((snapshot) => snapshot.invested);
+    const realized = sampledSnapshots.map((snapshot) => snapshot.realized);
 
     // Filtrar y agrupar transacciones dentro del rango de tiempo por fecha
     const transactionsByIndex = new Map();
@@ -428,16 +394,28 @@ export default function ProgressionChart({ data, transactions = [], exchangeRate
       const endValue = values[lastSnapshotIndex];
       const startInvested = invested[firstSnapshotIndex];
       const endInvested = invested[lastSnapshotIndex];
+      const startRealized = realized[firstSnapshotIndex];
+      const endRealized = realized[lastSnapshotIndex];
 
-      const portfolioChange = endValue - startValue;
-      const capitalChange = endInvested - startInvested;
-      const netGain = portfolioChange - capitalChange;
-      const netGainPct = startInvested > 0 ? (netGain / startInvested) * 100 : null;
+      // Resultado total en cada punto = plusvalía latente (valor − coste) + lo ya realizado con
+      // ventas. Medir solo la latente hacía que una venta dentro del periodo invirtiera la cifra
+      // (vender con ganancias la hundía y vender con pérdidas la inflaba).
+      const totalAt = (value, cost, realizedGain) => value - cost + realizedGain;
+      const netGain =
+        totalAt(endValue, endInvested, endRealized) - totalAt(startValue, startInvested, startRealized);
+
+      // Dinero nuevo que ha entrado en el periodo: compras − importe de las ventas
+      // (Δcoste abierto = compras − coste de lo vendido; importe de ventas = coste + realizado).
+      const netFlow = endInvested - startInvested - (endRealized - startRealized);
+
+      // Base del porcentaje: lo que valía la cartera al empezar más el capital nuevo aportado
+      const base = startValue + Math.max(0, netFlow);
+      const netGainPct = base > 0 ? (netGain / base) * 100 : null;
 
       performance = {
         netGain,
         netGainPct,
-        capitalChange,
+        capitalChange: netFlow,
       };
     }
 
@@ -470,11 +448,12 @@ export default function ProgressionChart({ data, transactions = [], exchangeRate
           params.forEach((param) => {
             // Solo mostrar si hay valor (no null)
             if (param.value !== null && param.value !== undefined) {
-              const value = param.value.toLocaleString('es-ES', { 
+              const value = param.value.toLocaleString('es-ES', {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
               });
-              result += `${param.marker} ${param.seriesName}: €${value}<br/>`;
+              // En modo privacidad no se enseñan importes (el tooltip no pasa por <Amount>)
+              result += `${param.marker} ${param.seriesName}: ${hidden ? MASK : `€${value}`}<br/>`;
             }
           });
           return result;
@@ -532,7 +511,7 @@ export default function ProgressionChart({ data, transactions = [], exchangeRate
         },
         axisLabel: {
           color: '#a1a1aa',
-          formatter: (value) => `€${value.toLocaleString('es-ES')}`,
+          formatter: (value) => (hidden ? MASK : `€${value.toLocaleString('es-ES')}`),
         },
         splitLine: {
           lineStyle: {
@@ -594,7 +573,7 @@ export default function ProgressionChart({ data, transactions = [], exchangeRate
                     const lines = [];
                     mark.transactions.forEach(tx => {
                       const icon = tx.type === 'BUY' ? '💚' : '🔴';
-                      lines.push(`${icon} ${tx.ticker}: ${tx.quantity.toFixed(2)} - $${tx.pricePerUnit.toFixed(2)}`);
+                      lines.push(`${icon} ${tx.ticker}: ${hidden ? MASK : tx.quantity.toFixed(2)} - $${tx.pricePerUnit.toFixed(2)}`);
                     });
                     return lines.join('\n');
                   },
@@ -639,7 +618,7 @@ export default function ProgressionChart({ data, transactions = [], exchangeRate
       window.removeEventListener('resize', handleResize);
       chart.dispose();
     };
-  }, [filteredData, showTransactionMarks]); // Solo depender de datos y toggle
+  }, [filteredData, showTransactionMarks, hidden]); // Datos, toggle de burbujas y modo privacidad
 
   const periodPerformance = filteredData.performance;
   return (
@@ -662,14 +641,17 @@ export default function ProgressionChart({ data, transactions = [], exchangeRate
                 {periodPerformance.netGainPct !== null
                   ? `${periodPerformance.netGainPct >= 0 ? '+' : ''}${periodPerformance.netGainPct.toFixed(2)}%`
                   : 'N/D'}{' '}
-                <span className="text-sm text-zinc-300 font-semibold">
-                  ({periodPerformance.netGain >= 0 ? '+' : ''}
+                <Amount className="text-sm text-zinc-300 font-semibold">
+                  ({periodPerformance.netGain >= 0 ? '+' : '-'}
                   €{Math.abs(periodPerformance.netGain).toLocaleString('es-ES', { maximumFractionDigits: 2 })})
-                </span>
+                </Amount>
               </p>
               <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
-                Excluye aportes netos de €
-                {periodPerformance.capitalChange.toLocaleString('es-ES', { maximumFractionDigits: 2 })}
+                Incluye lo realizado con ventas.{' '}
+                {periodPerformance.capitalChange >= 0 ? 'Excluye aportes netos de ' : 'Excluye retiradas netas de '}
+                <Amount>
+                  €{Math.abs(periodPerformance.capitalChange).toLocaleString('es-ES', { maximumFractionDigits: 2 })}
+                </Amount>
               </p>
             </div>
           ) : (

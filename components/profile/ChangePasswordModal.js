@@ -35,7 +35,7 @@ function PasswordInput({ label, value, onChange, visible, onToggle, autoComplete
 const EMPTY_FORM = { current: '', next: '', confirm: '' };
 
 export default function ChangePasswordModal({ isOpen, onClose }) {
-  const { token } = useAuth();
+  const { token, replaceToken } = useAuth();
   const [form, setForm] = useState(EMPTY_FORM);
   const [visible, setVisible] = useState({ current: false, next: false, confirm: false });
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -93,8 +93,11 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
         throw new Error(data.error || 'No se pudo actualizar la contraseña');
       }
 
+      // El cambio invalida los tokens anteriores; el servidor devuelve uno nuevo para esta sesión.
+      replaceToken(data.token);
+
       setForm(EMPTY_FORM);
-      setSuccess('Contraseña actualizada correctamente.');
+      setSuccess('Contraseña actualizada correctamente. Las demás sesiones abiertas se han cerrado.');
     } catch (err) {
       setError(err.message || 'Error al cambiar contraseña');
     } finally {

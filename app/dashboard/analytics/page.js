@@ -28,6 +28,7 @@ export default function AnalyticsPage() {
 
       try {
         setLoading(true);
+        setError(null);
         const response = await fetch('/api/analytics/closed-positions', {
           headers: {
             Authorization: `Bearer ${token}`,

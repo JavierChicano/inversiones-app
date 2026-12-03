@@ -1,22 +1,22 @@
 # API Endpoints
 
-Todas las rutas (salvo auth y cron) exigen `Authorization: Bearer <JWT>`. Un token ausente o inválido devuelve `401`. Las entradas se validan en `lib/validation/*` y los errores de validación devuelven `400` con `{ error }`.
+Todas las rutas (salvo auth y cron) exigen `Authorization: Bearer <JWT>`. Un token ausente o inválido devuelve `401`; también uno revocado al cerrar sesión, uno anterior al último cambio de contraseña o el de un usuario que ya no existe. Las entradas se validan en `lib/validation/*` y los errores de validación devuelven `400` con `{ error }`. Cuando se agota un cupo de intentos la respuesta es `429` con cabecera `Retry-After`.
 
 ## Autenticación
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| `POST` | `/api/auth/register` | Registro. Body `{ email, password, name? }`. Devuelve token y fija la cookie `auth_token`. `409` si el email existe. |
-| `POST` | `/api/auth/login` | Login. Body `{ email, password }`. Migra hashes antiguos a scrypt de forma transparente. |
-| `POST` | `/api/auth/logout` | Borra la cookie de sesión. |
-| `GET` / `POST` | `/api/auth/verify` | Verifica el token (cabecera o body `{ token }`) y devuelve el usuario. |
-| `POST` | `/api/auth/change-password` | Body `{ currentPassword, newPassword, confirmPassword }`. |
+| `POST` | `/api/auth/register` | Registro. Body `{ email, password, name? }`. Devuelve token y fija la cookie `auth_token`. `409` si el email existe. `403` si `REGISTRATION_DISABLED=true`. Cupo: 5 altas por hora e IP. |
+| `POST` | `/api/auth/login` | Login. Body `{ email, password }`. Migra hashes antiguos a scrypt de forma transparente. Cupo de contraseñas fallidas: 10 por email y 30 por IP cada 15 min. |
+| `POST` | `/api/auth/logout` | Borra la cookie de sesión y revoca el token enviado (cabecera `Authorization` y/o cookie): deja de ser válido aunque exista una copia. |
+| `GET` / `POST` | `/api/auth/verify` | Verifica el token (cabecera o body `{ token }`) y devuelve el usuario. El `GET`, si el token es válido y la cookie de sesión falta o es distinta, la vuelve a fijar con ese token. |
+| `POST` | `/api/auth/change-password` | Body `{ currentPassword, newPassword, confirmPassword }`. Invalida todos los tokens anteriores y devuelve `{ token }` nuevo (también renueva la cookie). Cupo: 5 contraseñas actuales incorrectas cada 15 min. |
 
 ## Dashboard y análisis
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| `GET` | `/api/dashboard/stats` | Estadísticas, distribución por activo (con lotes abiertos), progresión de snapshots y transacciones del rango. Incluye `leverage` con el resumen de la operativa apalancada en USD y EUR. Query: `startDate`, `endDate`, `sampleEvery`, `maxSnapshots`, `onlyProgression=1`. |
+| `GET` | `/api/dashboard/stats` | Estadísticas, distribución por activo (con lotes abiertos; `hasPrice: false` si el activo aún no tiene precio, en cuyo caso se valora a coste), progresión de snapshots (cada punto con `realizedGain`, el P&L realizado acumulado hasta su fecha) y transacciones del rango. Incluye `leverage` con el resumen de la operativa apalancada en USD y EUR. Query: `startDate`, `endDate`, `sampleEvery`, `maxSnapshots`, `onlyProgression=1`. |
 | `GET` | `/api/analytics/closed-positions` | Análisis de ventas por ticker (EUR), progresión de ganancias y métricas globales. Los cierres apalancados se funden en la fila de su ticker (garantía como invertido y P&L neto como resultado; cada operación lleva `leveraged: true` y la fila `leveragedTrades`) y las métricas desglosan `metrics.spot` y `metrics.leverage`. |
 | `GET` | `/api/profile/contributions` | Disciplina de aportación mensual (desde cambios de divisa; si no hay, desde transacciones). |
 
@@ -25,8 +25,8 @@ Todas las rutas (salvo auth y cron) exigen `Authorization: Bearer <JWT>`. Un tok
 | Método | Ruta | Descripción |
 | --- | --- | --- |
 | `GET` | `/api/transactions` | Todas las transacciones del usuario (más recientes primero). Query opcional: `ticker`, `type`, `startDate`, `endDate`, `limit`, `offset`. Sin `limit` devuelve todas. Incluye `total`. |
-| `POST` | `/api/transactions` | Body `{ ticker, type: BUY\|SELL, assetType?: STOCK\|CRYPTO, quantity, pricePerUnit, fees?, date }`. Crea el asset si no existe. |
-| `GET` / `PUT` / `DELETE` | `/api/transactions/[id]` | Solo sobre transacciones propias (`404` en caso contrario). `PUT` acepta cualquier subconjunto de `type, quantity, pricePerUnit, fees, date`. |
+| `POST` | `/api/transactions` | Body `{ ticker, type: BUY\|SELL, assetType?: STOCK\|CRYPTO, quantity, pricePerUnit, fees?, date }`. Crea el asset si no existe (y lo reactiva si estaba inactivo). Una venta mayor que lo que hay en cartera en su fecha devuelve `400`. |
+| `GET` / `PUT` / `DELETE` | `/api/transactions/[id]` | Solo sobre transacciones propias (`404` en caso contrario). `PUT` acepta cualquier subconjunto de `type, quantity, pricePerUnit, fees, date`. `PUT` y `DELETE` devuelven `400` si el cambio dejaría ventas sin cubrir. |
 
 ## Assets
 
@@ -34,8 +34,7 @@ Todas las rutas (salvo auth y cron) exigen `Authorization: Bearer <JWT>`. Un tok
 | --- | --- | --- |
 | `GET` | `/api/assets` | Catálogo de assets conocidos. |
 | `GET` | `/api/assets/[ticker]` | Datos actuales de un asset (usado por el modal de venta para precargar el precio). |
-| `PUT` | `/api/assets/[ticker]` | Corrección manual de `currentPrice` y/o `name`. |
-| `POST` | `/api/assets/refresh-user` | Refresca los precios de los activos del usuario (botón "Actualizar"). |
+| `POST` | `/api/assets/refresh-user` | Refresca los precios de los activos del usuario, incluida su watchlist (botón "Actualizar"). Cupo: 3 por minuto. Los activos de Twelve Data que no caben en el cupo del minuto vuelven como `deferred`/`deferredTickers`. |
 
 ## Divisas
 
@@ -83,6 +82,6 @@ Todas las rutas (salvo auth y cron) exigen `Authorization: Bearer <JWT>`. Un tok
 
 | Método | Ruta | Programación | Descripción |
 | --- | --- | --- | --- |
-| `POST` | `/api/cronjobs/refresh-assets` | cada 20 min | Refresca precios de todos los usuarios (acciones solo con mercado abierto, assets inactivos omitidos). Con un JWT de usuario refresca solo ese usuario. |
-| `POST` | `/api/cronjobs/snapshot` | cada hora | Activa/desactiva assets y guarda un snapshot de cartera por usuario. |
+| `POST` | `/api/cronjobs/refresh-assets` | cada 20 min | Refresca precios de todos los usuarios (acciones solo con mercado abierto, assets inactivos omitidos; incluye posiciones al contado, apalancadas y watchlists). Los activos de Twelve Data se piden por antigüedad hasta agotar el cupo por minuto; el resto queda `deferred` para la siguiente ejecución. `502` si no se consigue ni un precio. Con un JWT de usuario refresca solo ese usuario. |
+| `POST` | `/api/cronjobs/snapshot` | cada hora | Activa/desactiva assets (según las posiciones abiertas de cada usuario) y guarda un snapshot de cartera por usuario. `500` si no se pueden guardar los snapshots. |
 | `POST` | `/api/cronjobs/backup-db` | día 1 de cada mes | Dump SQL completo subido a Cloudflare R2. |

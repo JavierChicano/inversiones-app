@@ -44,7 +44,7 @@ function riskColor(proximity) {
 export default function ApalancarPage() {
   const { token } = useAuth();
   const { refreshVersion } = useRefresh();
-  const { getCachedData, setCachedData, invalidateCache } = useCache();
+  const { getCachedData, setCachedData, invalidateAllDashboardData } = useCache();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [data, setData] = useState(EMPTY_DATA);
@@ -102,12 +102,12 @@ export default function ApalancarPage() {
         throw new Error(errorBody.error || fallbackError);
       }
 
-      invalidateCache(CACHE_KEY);
-      invalidateCache('dashboard-stats');
+      // Las posiciones apalancadas aparecen también en dashboard, perfil y análisis
+      invalidateAllDashboardData();
       await fetchData(true);
       return response;
     },
-    [token, invalidateCache, fetchData]
+    [token, invalidateAllDashboardData, fetchData]
   );
 
   const handleCreate = (payload) => request('/api/leverage', { method: 'POST', body: payload }, 'No fue posible abrir la posición');
@@ -249,7 +249,10 @@ export default function ApalancarPage() {
         <LeveragedHistoryTable positions={data.closedPositions} onDelete={handleDelete} />
       </section>
 
-      <AddLeveragedPositionModal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} onSubmit={handleCreate} />
+      {/* Se monta al abrirlo: así la fecha de apertura por defecto es la del momento en que se abre */}
+      {isAddOpen && (
+        <AddLeveragedPositionModal isOpen onClose={() => setIsAddOpen(false)} onSubmit={handleCreate} />
+      )}
 
       {/* La key remonta el modal al cambiar de posición: el formulario arranca con los datos de esa posición */}
       <CloseLeveragedPositionModal

@@ -10,7 +10,7 @@ import { FilterIcon, ChevronDownIcon, ChevronUpIcon } from "@/components/icons";
 export default function TransactionsPage() {
   const { token } = useAuth();
   const { refreshVersion } = useRefresh();
-  const { getCachedData, setCachedData, invalidateCache } = useCache();
+  const { getCachedData, setCachedData, invalidateAllDashboardData } = useCache();
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -38,6 +38,7 @@ export default function TransactionsPage() {
 
     try {
       setLoading(true);
+      setError(null);
       const response = await fetch("/api/transactions", {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -63,6 +64,13 @@ export default function TransactionsPage() {
   useEffect(() => {
     fetchTransactions();
   }, [fetchTransactions, refreshVersion]);
+
+  // Una transacción cambia el dashboard, el perfil, el staking y los gráficos: tras cada
+  // alta/edición/borrado se vacía toda la caché para que ninguna otra página muestre datos viejos.
+  const handleTransactionsChanged = () => {
+    invalidateAllDashboardData();
+    fetchTransactions(true);
+  };
 
   // Obtener lista única de tickers para el filtro
   const uniqueTickers = useMemo(() => {
@@ -120,11 +128,7 @@ export default function TransactionsPage() {
 
   return (
     <div className="space-y-6">
-        <QuickAddTransaction onTransactionAdded={() => {
-          invalidateCache('transactions');
-          invalidateCache('dashboard-stats');
-          fetchTransactions();
-        }} />
+        <QuickAddTransaction onTransactionAdded={handleTransactionsChanged} />
 
         {/* Sección de Filtros */}
         {!loading && !error && transactions.length > 0 && (
@@ -261,11 +265,13 @@ export default function TransactionsPage() {
           </>
         )}
 
-        {!loading && !error && <TransactionsTable data={filteredTransactions} onTransactionUpdated={() => {
-          invalidateCache('transactions');
-          invalidateCache('dashboard-stats');
-          fetchTransactions();
-        }} />}
+        {!loading && !error && (
+          <TransactionsTable
+            data={filteredTransactions}
+            allTransactions={transactions}
+            onTransactionUpdated={handleTransactionsChanged}
+          />
+        )}
       </div>
   );
 }

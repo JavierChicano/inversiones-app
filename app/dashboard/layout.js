@@ -1,7 +1,8 @@
 'use client';
 
+import { useAuth } from '@/context/AuthContext';
 import { useCache } from '@/context/CacheContext';
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import DashboardNav from '@/components/dashboard/DashboardNav';
 
 const RefreshContext = createContext(null);
@@ -19,8 +20,18 @@ export function useRefresh() {
 }
 
 export default function DashboardLayout({ children }) {
+  const { isHydrated, token, logout } = useAuth();
   const { invalidateAllDashboardData } = useCache();
   const [refreshVersion, setRefreshVersion] = useState(0);
+
+  // El proxy solo comprueba la cookie. Si se llega aquí sin token en el navegador (sesión
+  // cerrada en otra pestaña, almacenamiento borrado, página restaurada con "Atrás" tras cerrar
+  // sesión...) las páginas no pueden pedir datos: se cierra la sesión del todo y se vuelve al inicio.
+  const hasNoSession = isHydrated && !token;
+
+  useEffect(() => {
+    if (hasNoSession) logout();
+  }, [hasNoSession, logout]);
 
   const handleRefresh = useCallback(() => {
     invalidateAllDashboardData();
@@ -28,6 +39,11 @@ export default function DashboardLayout({ children }) {
   }, [invalidateAllDashboardData]);
 
   const value = useMemo(() => ({ handleRefresh, refreshVersion }), [handleRefresh, refreshVersion]);
+
+  // Mientras se redirige no se pinta nada del área privada.
+  if (hasNoSession) {
+    return <div className="min-h-screen bg-background" />;
+  }
 
   return (
     <RefreshContext.Provider value={value}>

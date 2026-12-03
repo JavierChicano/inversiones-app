@@ -10,7 +10,7 @@ import { parseReportId, validateReportNotes } from '@/lib/validation/reports';
  */
 export async function PATCH(request, { params }) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const { id } = await params;
@@ -35,7 +35,7 @@ export async function PATCH(request, { params }) {
  */
 export async function DELETE(request, { params }) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const { id } = await params;

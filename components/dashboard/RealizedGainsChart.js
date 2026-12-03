@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as echarts from '@/lib/charts/echarts';
+import { usePrivacy } from '@/context/PrivacyContext';
+
+const MASK = '•••••';
 
 const GROUP_BY_OPTIONS = [
   { value: 'day', label: 'Día' },
@@ -84,6 +87,7 @@ function getBucketInfo(date, groupBy) {
 export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
   const chartRef = useRef(null);
   const [groupBy, setGroupBy] = useState('day');
+  const { hidden } = usePrivacy();
   const usdToEur = 1 / exchangeRate;
   const barSeriesName = groupBy === 'day' ? 'Ganancia por Operación' : 'Ganancia del Periodo';
 
@@ -183,7 +187,8 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
             });
-            result += `${param.marker} ${param.seriesName}: €${value}`;
+            // En modo privacidad no se enseñan importes (el tooltip no pasa por <Amount>)
+            result += `${param.marker} ${param.seriesName}: ${hidden ? MASK : `€${value}`}`;
             if (param.seriesIndex === 1 && periodDetail) {
               result += groupBy === 'day'
                 ? ` (${periodDetail.tradeCount} ops.)`
@@ -252,7 +257,7 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
         },
         axisLabel: {
           color: '#a1a1aa',
-          formatter: (value) => `€${value.toLocaleString('es-ES')}`,
+          formatter: (value) => (hidden ? MASK : `€${value.toLocaleString('es-ES')}`),
         },
         splitLine: {
           lineStyle: {
@@ -304,7 +309,7 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
       window.removeEventListener('resize', handleResize);
       chart.dispose();
     };
-  }, [groupedData, groupBy, barSeriesName]);
+  }, [groupedData, groupBy, barSeriesName, hidden]);
 
   return (
       <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6 h-full">

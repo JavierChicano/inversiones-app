@@ -1,16 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import DashboardLayout from "@/components/dashboard/DashboardLayout";
 import WatchlistTable from "@/components/dashboard/WatchlistTable";
 import AddWatchlistModal from "@/components/dashboard/AddWatchlistModal";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
 import { useAuth } from "@/context/AuthContext";
+import { useCache } from "@/context/CacheContext";
 import { useRefresh } from '@/app/dashboard/layout';
+import { assertApiOk } from "@/lib/hooks/formHelpers";
 
 export default function PortfolioPage() {
-  const { user } = useAuth();
+  const { token } = useAuth();
   const { refreshVersion } = useRefresh();
+  const { invalidateAllDashboardData } = useCache();
   const [watchlist, setWatchlist] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -61,35 +63,32 @@ export default function PortfolioPage() {
   }, []);
 
   useEffect(() => {
-    if (user) {
+    if (token) {
       fetchWatchlist();
       fetchExistingAssets();
     }
-  }, [user, refreshVersion, fetchWatchlist, fetchExistingAssets]);
+  }, [token, refreshVersion, fetchWatchlist, fetchExistingAssets]);
 
+  // Alta y edición relanzan el error con el mensaje de la API: el modal que las llama lo muestra
+  // y se queda abierto, en lugar de cerrarse como si el cambio se hubiera guardado.
   const handleAddToWatchlist = async (item) => {
-    try {
-      const token = localStorage.getItem("auth_token");
-      if (!token) {
-        alert("Tu sesión ha expirado. Por favor, recarga la página.");
-        return;
-      }
-
-      const response = await fetch("/api/watchlist", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(item),
-      });
-
-      if (!response.ok) throw new Error("Error adding to watchlist");
-
-      await fetchWatchlist();
-    } catch (error) {
-      console.error("Error adding to watchlist:", error);
+    if (!token) {
+      throw new Error("Tu sesión ha expirado. Por favor, recarga la página.");
     }
+
+    const response = await fetch("/api/watchlist", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(item),
+    });
+
+    await assertApiOk(response, "No se pudo añadir el activo a la watchlist");
+
+    invalidateAllDashboardData();
+    await fetchWatchlist();
   };
 
   const handleDeleteFromWatchlist = async (id) => {
@@ -102,8 +101,9 @@ export default function PortfolioPage() {
     }
 
     try {
-      const token = localStorage.getItem("auth_token");
-      if (!token) return;
+      if (!token) {
+        throw new Error("Tu sesión ha expirado. Por favor, recarga la página.");
+      }
 
       const response = await fetch(`/api/watchlist/${id}`, {
         method: "DELETE",
@@ -112,34 +112,34 @@ export default function PortfolioPage() {
         },
       });
 
-      if (!response.ok) throw new Error("Error deleting from watchlist");
+      await assertApiOk(response, "No se pudo eliminar el activo de la watchlist");
 
+      invalidateAllDashboardData();
       await fetchWatchlist();
     } catch (error) {
       console.error("Error deleting from watchlist:", error);
+      alert(error.message);
     }
   };
 
   const handleEditWatchlist = async (id, updates) => {
-    try {
-      const token = localStorage.getItem("auth_token");
-      if (!token) return;
-      
-      const response = await fetch(`/api/watchlist/${id}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(updates),
-      });
-
-      if (!response.ok) throw new Error("Error updating watchlist");
-
-      await fetchWatchlist();
-    } catch (error) {
-      console.error("Error updating watchlist:", error);
+    if (!token) {
+      throw new Error("Tu sesión ha expirado. Por favor, recarga la página.");
     }
+
+    const response = await fetch(`/api/watchlist/${id}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(updates),
+    });
+
+    await assertApiOk(response, "No se pudo actualizar la watchlist");
+
+    invalidateAllDashboardData();
+    await fetchWatchlist();
   };
 
   const targetsReached = watchlist.filter((item) => item.targetReached).length;
@@ -148,7 +148,7 @@ export default function PortfolioPage() {
     totalTracking > 0 ? ((targetsReached / totalTracking) * 100).toFixed(1) : 0;
 
   return (
-    <DashboardLayout>
+    <>
       <div className="space-y-6">
         {/* Header */}
         <section className="relative overflow-hidden rounded-2xl border border-zinc-800 bg-linear-to-br from-zinc-900/90 via-zinc-950 to-zinc-900/70 p-6 sm:p-7">
@@ -248,6 +248,6 @@ export default function PortfolioPage() {
         onAdd={handleAddToWatchlist}
         existingAssets={existingAssets}
       />
-    </DashboardLayout>
+    </>
   );
 }

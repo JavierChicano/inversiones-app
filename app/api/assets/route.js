@@ -6,7 +6,7 @@ import { jsonError } from '@/lib/api/http';
 /** GET /api/assets — catálogo de assets conocidos (precio, tipo, nombre) */
 export async function GET(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const assets = await findAllAssets();

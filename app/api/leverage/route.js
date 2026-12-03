@@ -16,7 +16,7 @@ import {
  */
 export async function GET(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const positions = await findLeveragedPositionsByUser(auth.userId);
@@ -43,7 +43,7 @@ export async function GET(request) {
  */
 export async function POST(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const validation = validateNewLeveragedPosition((await readJsonBody(request)) || {});

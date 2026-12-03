@@ -2,14 +2,17 @@ import { NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/request';
 import {
   findTransactionById,
+  findTransactionsByUser,
   updateTransaction,
   deleteTransaction,
 } from '@/lib/repository/transaction.repository';
+import { checkSellCoverage } from '@/lib/utils/portfolio';
+import { formatCoverageQuantity } from '@/lib/utils/transactionRules';
 import { jsonError, parsePositiveInt, readJsonBody, validationError } from '@/lib/api/http';
 import { validateTransactionUpdate } from '@/lib/validation/transaction';
 
 async function loadOwnedTransaction(request, params) {
-  const auth = requireUser(request);
+  const auth = await requireUser(request);
   if (auth.error) return { error: auth.error };
 
   const { id } = await params;
@@ -48,7 +51,20 @@ export async function PUT(request, { params }) {
     const validation = validateTransactionUpdate((await readJsonBody(request)) || {});
     if (!validation.ok) return validationError(validation);
 
-    await updateTransaction(result.transaction.id, validation.data);
+    // El cambio (cantidad, fecha, tipo...) no puede dejar ventas de ese activo sin cubrir
+    const { transaction } = result;
+    const current = await findTransactionsByUser(result.userId, { ticker: transaction.assetTicker });
+    const simulated = current.map((tx) => (tx.id === transaction.id ? { ...tx, ...validation.data } : tx));
+    const coverage = checkSellCoverage(current, simulated);
+
+    if (!coverage.ok) {
+      return jsonError(
+        `Con este cambio quedarían ventas sin cubrir: faltarían ${formatCoverageQuantity(coverage.missingQuantity)} ${transaction.assetTicker} en cartera`,
+        400
+      );
+    }
+
+    await updateTransaction(transaction.id, validation.data);
 
     return NextResponse.json({ message: 'Transacción actualizada exitosamente' });
   } catch (error) {
@@ -63,7 +79,22 @@ export async function DELETE(request, { params }) {
     const result = await loadOwnedTransaction(request, params);
     if (result.error) return result.error;
 
-    await deleteTransaction(result.transaction.id);
+    // Borrar una compra no puede dejar sin respaldo ventas posteriores
+    const { transaction } = result;
+    if (transaction.type === 'BUY') {
+      const current = await findTransactionsByUser(result.userId, { ticker: transaction.assetTicker });
+      const simulated = current.filter((tx) => tx.id !== transaction.id);
+      const coverage = checkSellCoverage(current, simulated);
+
+      if (!coverage.ok) {
+        return jsonError(
+          `No puedes eliminar esta compra: hay ventas que dependen de ella (faltarían ${formatCoverageQuantity(coverage.missingQuantity)} ${transaction.assetTicker}). Elimina o ajusta antes esas ventas.`,
+          400
+        );
+      }
+    }
+
+    await deleteTransaction(transaction.id);
 
     return NextResponse.json({ message: 'Transacción eliminada exitosamente' });
   } catch (error) {

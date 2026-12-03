@@ -4,12 +4,15 @@ import { findReportsByUser, createReport } from '@/lib/repository/report.reposit
 import { jsonError, readJsonBody, validationError } from '@/lib/api/http';
 import { validateNewReport } from '@/lib/validation/reports';
 
+// Cada informe puede pesar varios MB: sin tope, una cuenta podría llenar la base de datos
+const MAX_REPORTS_PER_USER = 100;
+
 /**
  * GET /api/reports — listar los informes (radiografías de cartera) del usuario, sin el HTML
  */
 export async function GET(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const reports = await findReportsByUser(auth.userId);
@@ -27,7 +30,7 @@ export async function GET(request) {
  */
 export async function POST(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const body = await readJsonBody(request);
@@ -35,6 +38,11 @@ export async function POST(request) {
 
     const validation = validateNewReport(body);
     if (!validation.ok) return validationError(validation);
+
+    const existing = await findReportsByUser(auth.userId);
+    if (existing.length >= MAX_REPORTS_PER_USER) {
+      return jsonError(`Has alcanzado el máximo de ${MAX_REPORTS_PER_USER} informes. Elimina alguno para subir más.`, 400);
+    }
 
     const report = await createReport({ userId: auth.userId, ...validation.data });
 

@@ -8,16 +8,6 @@ function formatCoin(value, ticker) {
   return `${(Number(value) || 0).toFixed(4)} ${ticker}`;
 }
 
-function getElapsedDaysSince(startDate) {
-  if (!startDate) return 0;
-
-  const parsedDate = new Date(startDate);
-  if (Number.isNaN(parsedDate.getTime())) return 0;
-
-  const msPerDay = 1000 * 60 * 60 * 24;
-  return Math.max(0, Math.floor((Date.now() - parsedDate.getTime()) / msPerDay));
-}
-
 function formatDateTime(value) {
   if (!value) return '-';
 
@@ -79,11 +69,10 @@ export default function StakingPositionsTable({ positions = [], onUnstake }) {
         </thead>
         <tbody>
           {positions.map((position) => {
-            const elapsedDays = getElapsedDaysSince(position.startDate);
-            const nonEarningDays = 3;
-            const earningDays = Math.max(0, elapsedDays - nonEarningDays);
+            // Recompensa devengada hasta ahora (pendiente + devengo desde el último cambio). La calcula
+            // el servidor con la misma fórmula que aplica al cerrar; si no viniera, se usa la pendiente.
             const pendingRewardCoin = Number(position.pendingRewardAmount || 0);
-            const accumulatedRewardCoin = pendingRewardCoin || (position.projection?.daily?.coin || 0) * earningDays;
+            const accumulatedRewardCoin = Number(position.accruedReward ?? pendingRewardCoin) || 0;
             const accumulatedRewardUsd = accumulatedRewardCoin * Number(position.currentPrice || 0);
             const movementHistory = [...(position.movements || [])].sort(
               (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
@@ -152,13 +141,7 @@ export default function StakingPositionsTable({ positions = [], onUnstake }) {
                       <Amount>{formatUsd(accumulatedRewardUsd)}</Amount>
                     </div>
                     <div className="mt-1 text-[11px] text-zinc-500">
-                      {pendingRewardCoin > 0 ? (
-                        <>
-                          <Amount>{formatCoin(pendingRewardCoin, position.assetTicker)}</Amount> pendientes de cobro al cerrar
-                        </>
-                      ) : (
-                        `${earningDays} días generando (3 de lock)`
-                      )}
+                      Devengada hasta hoy · se cobra al cerrar
                     </div>
                   </td>
                   <td className="px-4 py-4 text-right align-top">

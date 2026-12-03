@@ -3,7 +3,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import { hashPassword, isLegacyHash, verifyPassword } from '@/lib/auth/password';
 import { decodeToken, generateToken, verifyToken } from '@/lib/auth/jwt';
-import { getBearerToken, getUserIdFromRequest, isCronRequest, requireUser } from '@/lib/auth/request';
+import {
+  getBearerToken,
+  getClientIp,
+  getUserIdFromRequest,
+  hashToken,
+  isCronRequest,
+  isIssuedBeforePasswordChange,
+} from '@/lib/auth/request';
 import { AUTH_COOKIE_NAME, clearAuthCookie, setAuthCookie } from '@/lib/auth/cookies';
 
 describe('password', () => {
@@ -71,11 +78,28 @@ describe('request helpers', () => {
     expect(getUserIdFromRequest(withCookie, { allowCookie: true })).toBe('u42');
   });
 
-  test('requireUser devuelve 401 listo para responder', async () => {
-    const denied = requireUser(new Request('http://x'));
-    expect(denied.error.status).toBe(401);
-    expect(await denied.error.json()).toEqual({ error: 'No autorizado' });
-    expect(requireUser(new Request('http://x', { headers: { Authorization: `Bearer ${token}` } }))).toEqual({ userId: 'u42' });
+  test('hashToken es determinista y no revela el token', () => {
+    expect(hashToken(token)).toBe(hashToken(token));
+    expect(hashToken(token)).toHaveLength(64);
+    expect(hashToken(token)).not.toContain(token.slice(0, 10));
+    expect(hashToken('otro')).not.toBe(hashToken(token));
+  });
+
+  test('isIssuedBeforePasswordChange compara en segundos', () => {
+    const changedAt = new Date('2026-06-01T10:00:00Z');
+    const seconds = changedAt.getTime() / 1000;
+
+    expect(isIssuedBeforePasswordChange({ iat: seconds - 1 }, changedAt)).toBe(true);
+    expect(isIssuedBeforePasswordChange({ iat: seconds }, changedAt)).toBe(false);
+    expect(isIssuedBeforePasswordChange({ iat: seconds + 60 }, changedAt)).toBe(false);
+    expect(isIssuedBeforePasswordChange({ iat: 1 }, null)).toBe(false);
+    expect(isIssuedBeforePasswordChange({}, changedAt)).toBe(true); // token sin iat: se rechaza
+  });
+
+  test('getClientIp toma la primera IP reenviada', () => {
+    expect(getClientIp(new Request('http://x', { headers: { 'x-forwarded-for': '1.2.3.4, 10.0.0.1' } }))).toBe('1.2.3.4');
+    expect(getClientIp(new Request('http://x', { headers: { 'x-real-ip': '5.6.7.8' } }))).toBe('5.6.7.8');
+    expect(getClientIp(new Request('http://x'))).toBe('unknown');
   });
 
   test('isCronRequest exige el secreto exacto', () => {

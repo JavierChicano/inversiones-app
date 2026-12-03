@@ -10,11 +10,12 @@ import StatsCard from "@/components/dashboard/StatsCard";
 import Amount from "@/components/Amount";
 import { RefreshIcon, CurrencyIcon, TrendingUpIcon, TrendingDownIcon, ChartIcon } from "@/components/icons";
 import { calculateCurrencyExchangeMetrics } from "@/lib/utils/currencyExchangeMetrics";
+import { readApiError } from "@/lib/hooks/formHelpers";
 
 export default function DivisasPage() {
   const { token } = useAuth();
   const { refreshVersion } = useRefresh();
-  const { getCachedData, setCachedData } = useCache();
+  const { getCachedData, setCachedData, invalidateAllDashboardData } = useCache();
   const [exchanges, setExchanges] = useState([]);
   const [summary, setSummary] = useState(null);
   const [currentRates, setCurrentRates] = useState(null);
@@ -38,6 +39,7 @@ export default function DivisasPage() {
 
     try {
       setLoading(true);
+      setError(null);
       const response = await fetch("/api/currency-exchanges", {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -64,6 +66,13 @@ export default function DivisasPage() {
     fetchExchanges();
   }, [fetchExchanges, refreshVersion]);
 
+  // Los cambios de divisa alimentan también la disciplina de aportación del perfil: tras
+  // cada alta/edición/borrado se vacía toda la caché, no solo la de esta página.
+  const handleExchangesChanged = () => {
+    invalidateAllDashboardData();
+    return fetchExchanges(true);
+  };
+
   const handleDelete = async (id) => {
     if (!confirm("¿Estás seguro de eliminar este cambio de divisa?")) {
       return;
@@ -78,10 +87,10 @@ export default function DivisasPage() {
       });
 
       if (!response.ok) {
-        throw new Error("Error al eliminar cambio de divisa");
+        throw new Error(await readApiError(response, "Error al eliminar cambio de divisa"));
       }
 
-      await fetchExchanges(true);
+      await handleExchangesChanged();
     } catch (err) {
       alert(err.message);
     }
@@ -245,14 +254,14 @@ export default function DivisasPage() {
         onEdit={handleEdit}
       />
 
-      <QuickAddCurrencyExchange onExchangeAdded={() => fetchExchanges(true)} />
+      <QuickAddCurrencyExchange onExchangeAdded={handleExchangesChanged} />
 
       <EditCurrencyExchangeModal
         exchange={editModalData}
         onClose={() => setEditModalData(null)}
         onSuccess={() => {
           setEditModalData(null);
-          fetchExchanges(true);
+          handleExchangesChanged();
         }}
       />
     </div>

@@ -6,7 +6,7 @@ import { POST as refreshAssets } from '@/app/api/cronjobs/refresh-assets/route';
 import { POST as backupDb } from '@/app/api/cronjobs/backup-db/route';
 import { POST as refreshUser } from '@/app/api/assets/refresh-user/route';
 import { GET as listAssets } from '@/app/api/assets/route';
-import { GET as getAsset, PUT as updateAsset } from '@/app/api/assets/[ticker]/route';
+import { GET as getAsset } from '@/app/api/assets/[ticker]/route';
 import { createTestUser, query, resetDatabase, seedAssets } from '../helpers/db.js';
 import { installFetchMock } from '../helpers/fetchMock.js';
 import { call } from '../helpers/http.js';
@@ -141,21 +141,5 @@ describe('/api/assets', () => {
     expect((await call(getAsset, '/api/assets/NOPE', { headers: authHeaders }, { ticker: 'NOPE' })).status).toBe(404);
     expect((await call(getAsset, '/api/assets/AAPL', {}, { ticker: 'AAPL' })).status).toBe(401);
     expect((await call(listAssets, '/api/assets')).status).toBe(401);
-  });
-
-  test('PUT corrige precio y nombre con validación', async () => {
-    const { authHeaders } = await createTestUser();
-    const params = { ticker: 'AAPL' };
-
-    const ok = await call(updateAsset, '/api/assets/AAPL', { method: 'PUT', headers: authHeaders, body: { currentPrice: '120.5', name: ' Apple ' } }, params);
-    expect(ok.status).toBe(200);
-    const [row] = await query('SELECT current_price, name FROM assets WHERE ticker = ?', ['AAPL']);
-    expect(Number(row.current_price)).toBe(120.5);
-    expect(row.name).toBe('Apple');
-
-    expect((await call(updateAsset, '/api/assets/AAPL', { method: 'PUT', headers: authHeaders, body: { currentPrice: -1 } }, params)).status).toBe(400);
-    expect((await call(updateAsset, '/api/assets/AAPL', { method: 'PUT', headers: authHeaders, body: {} }, params)).status).toBe(400);
-    expect((await call(updateAsset, '/api/assets/NOPE', { method: 'PUT', headers: authHeaders, body: { currentPrice: 1 } }, { ticker: 'NOPE' })).status).toBe(404);
-    expect((await call(updateAsset, '/api/assets/AAPL', { method: 'PUT', body: { currentPrice: 1 } }, params)).status).toBe(401);
   });
 });

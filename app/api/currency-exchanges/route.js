@@ -11,7 +11,7 @@ import { validateNewCurrencyExchange } from '@/lib/validation/currencyExchange';
  */
 export async function GET(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const [exchanges, currentRateEurUsd] = await Promise.all([
@@ -38,7 +38,7 @@ export async function GET(request) {
  */
 export async function POST(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const validation = validateNewCurrencyExchange((await readJsonBody(request)) || {});

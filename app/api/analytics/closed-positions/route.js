@@ -17,7 +17,7 @@ const FX_TICKER = 'EURUSD';
  */
 export async function GET(request) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const [transactions, leveragedRows] = await Promise.all([

@@ -6,25 +6,28 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRefresh } from '@/app/dashboard/layout';
 import DashboardGrid from '@/components/dashboard/DashboardGrid';
 import QuickAddTransaction from '@/components/dashboard/QuickAddTransaction';
+import { DEFAULT_PROGRESSION_RANGE, buildProgressionRequest } from '@/components/dashboard/progressionRange';
+import { readApiError } from '@/lib/hooks/formHelpers';
 
 const DASHBOARD_CACHE_KEY = 'dashboard-stats';
-const DEFAULT_RANGE_DAYS = 30;
 
 export default function DashboardPage() {
-  const { token, isAuthenticated } = useAuth();
-  const { getCachedData, setCachedData, invalidateCache } = useCache();
+  const { token } = useAuth();
+  const { getCachedData, setCachedData, invalidateAllDashboardData, PROGRESSION_CACHE_DURATION } = useCache();
   const { refreshVersion } = useRefresh();
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   const fetchDashboardData = useCallback(
     async ({ skipCache = false } = {}) => {
-      if (!isAuthenticated || !token) return;
+      if (!token) return;
 
       if (!skipCache) {
         const cached = getCachedData(DASHBOARD_CACHE_KEY);
         if (cached) {
           setDashboardData(cached);
+          setError(null);
           setLoading(false);
           return;
         }
@@ -32,31 +35,39 @@ export default function DashboardPage() {
 
       try {
         setLoading(true);
-        const now = new Date();
-        const startDate = new Date(now.getTime() - DEFAULT_RANGE_DAYS * 24 * 60 * 60 * 1000);
-        const params = new URLSearchParams({
-          startDate: startDate.toISOString(),
-          endDate: now.toISOString(),
-          sampleEvery: '1',
-          maxSnapshots: '260',
-        });
+        setError(null);
+
+        // Mismo rango y muestreo que pide el gráfico de progresión para su rango por defecto
+        const progressionRequest = buildProgressionRequest(DEFAULT_PROGRESSION_RANGE);
+        const params = new URLSearchParams(progressionRequest.params);
+        params.delete('onlyProgression');
 
         const response = await fetch(`/api/dashboard/stats?${params.toString()}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
 
-        if (response.ok) {
-          const data = await response.json();
-          setDashboardData(data);
-          setCachedData(DASHBOARD_CACHE_KEY, data);
+        if (!response.ok) {
+          throw new Error(await readApiError(response, 'No se pudieron cargar los datos del dashboard'));
         }
-      } catch (error) {
-        console.error('Error cargando el dashboard:', error);
+
+        const data = await response.json();
+        setDashboardData(data);
+        setCachedData(DASHBOARD_CACHE_KEY, data);
+        // La serie queda también bajo la clave del gráfico: al montarse la reutiliza en lugar
+        // de repetir la petición (antes cada carga del dashboard llamaba dos veces a la API).
+        setCachedData(
+          progressionRequest.cacheKey,
+          { progression: data.progression, transactions: data.transactions, progressionMeta: data.progressionMeta },
+          PROGRESSION_CACHE_DURATION
+        );
+      } catch (err) {
+        console.error('Error cargando el dashboard:', err);
+        setError(err.message || 'No se pudieron cargar los datos del dashboard');
       } finally {
         setLoading(false);
       }
     },
-    [isAuthenticated, token, getCachedData, setCachedData]
+    [token, getCachedData, setCachedData, PROGRESSION_CACHE_DURATION]
   );
 
   useEffect(() => {
@@ -76,9 +87,26 @@ export default function DashboardPage() {
 
   return (
     <>
+      {/* Un fallo de carga se muestra como tal (antes parecía una cartera vacía) */}
+      {error && (
+        <div className="mb-6 flex flex-col gap-3 rounded-xl border border-red-500/40 bg-red-500/10 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-red-300">No se pudo cargar el dashboard</h2>
+            <p className="mt-1 text-sm text-red-200/80">{error}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => fetchDashboardData({ skipCache: true })}
+            className="btn-secondary rounded-lg"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+
       {dashboardData ? (
         <DashboardGrid data={dashboardData} />
-      ) : (
+      ) : error ? null : (
         <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-12 text-center">
           <div className="max-w-md mx-auto">
             <div className="text-6xl mb-4">📈</div>
@@ -95,7 +123,8 @@ export default function DashboardPage() {
 
       <QuickAddTransaction
         onTransactionAdded={() => {
-          invalidateCache(DASHBOARD_CACHE_KEY);
+          // La transacción nueva afecta también a Transacciones, Perfil, Staking y a los gráficos
+          invalidateAllDashboardData();
           fetchDashboardData({ skipCache: true });
         }}
       />

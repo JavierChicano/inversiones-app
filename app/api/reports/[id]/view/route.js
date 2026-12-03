@@ -3,8 +3,11 @@ import { findReportById } from '@/lib/repository/report.repository';
 import { jsonError } from '@/lib/api/http';
 import { parseReportId } from '@/lib/validation/reports';
 
+// `sandbox` sin `allow-same-origin` da al informe un origen opaco: sus scripts se ejecutan
+// (tooltips, tema, pestañas) pero NO pueden leer el localStorage ni las cookies de la app, que
+// es donde vive el token de sesión. Sin él, un informe HTML manipulado podría robar la sesión.
 export const REPORT_CSP =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https:; font-src data: https:; img-src data: blob: https:; connect-src 'none'; form-action 'none'; base-uri 'none'";
+  "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https:; font-src data: https:; img-src data: blob: https:; connect-src 'none'; form-action 'none'; base-uri 'none'";
 
 /**
  * GET /api/reports/[id]/view
@@ -14,7 +17,7 @@ export const REPORT_CSP =
  */
 export async function GET(request, { params }) {
   try {
-    const auth = requireUser(request, { allowCookie: true });
+    const auth = await requireUser(request, { allowCookie: true });
     if (auth.error) return auth.error;
 
     const { id } = await params;
@@ -31,7 +34,7 @@ export async function GET(request, { params }) {
         'Cache-Control': 'private, no-store',
         'X-Content-Type-Options': 'nosniff',
         // Los informes son autocontenidos: se permiten scripts/estilos inline (tooltips, tema)
-        // pero se bloquea cualquier conexión saliente con datos del usuario.
+        // dentro de un sandbox aislado del origen de la app (ver REPORT_CSP).
         'Content-Security-Policy': REPORT_CSP,
       },
     });

@@ -51,21 +51,20 @@ export default function CurrencyExchangesTable({ exchanges, exchangeMetrics, onD
 
   const eurToUsdExchanges = exchanges.filter((ex) => ex.fromCurrency === "EUR");
 
-  // Totales de abiertas (solo EUR->USD)
-  const totalAmount = eurToUsdExchanges.reduce((sum, ex) => sum + ex.amount, 0);
-  const totalDifference = eurToUsdExchanges.reduce((sum, ex) => sum + ex.difference, 0);
-  const weightedRateSum = eurToUsdExchanges.reduce((sum, ex) => {
-    return sum + ex.exchangeRate * ex.amount;
-  }, 0);
-  const avgRate = totalAmount > 0 ? weightedRateSum / totalAmount : 0;
-  const totalCurrentValue = eurToUsdExchanges.reduce((sum, ex) => {
-    return sum + ex.originalValue / ex.currentRate;
-  }, 0);
+  // Fila "TOTAL ABIERTAS": solo lo que sigue abierto según el resumen FIFO (lo ya cerrado con
+  // cambios USD->EUR no cuenta). Un 0 legítimo es un 0: no se sustituye por el histórico.
+  const {
+    openCostEur,
+    openCurrentValueEur: openRowValue,
+    openUnrealizedEur: openRowDifference,
+    openCount,
+  } = computedMetrics.summary;
+  const hasOpenPosition = openCount > 0 && openCostEur > 0;
   const currentRate = eurToUsdExchanges.length > 0 ? eurToUsdExchanges[0].currentRate : 0;
-  const openRowDifference = computedMetrics.summary.openUnrealizedEur;
-  const openRowValue = computedMetrics.summary.openCurrentValueEur;
+  // Tipo medio de los USD que quedan abiertos (USD abiertos / coste en EUR)
+  const openAvgRate = hasOpenPosition && currentRate > 0 ? (openRowValue * currentRate) / openCostEur : 0;
+  const openRowPercentage = hasOpenPosition ? (openRowDifference / openCostEur) * 100 : 0;
 
-  // Total global (EUR->USD + USD->EUR) normalizado a base EUR
   return (
     <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6">
       <h3 className="text-white text-lg font-semibold mb-4">Cambios de Divisa</h3>
@@ -84,33 +83,29 @@ export default function CurrencyExchangesTable({ exchanges, exchangeMetrics, onD
             </tr>
           </thead>
           <tbody>
-            {eurToUsdExchanges.length > 0 && (
+            {hasOpenPosition && (
               <tr className="bg-zinc-800/50 border-b-2 border-zinc-700 font-semibold">
                 <td className="py-4 px-4 text-white text-sm">TOTAL ABIERTAS</td>
                 <td className="py-4 px-4 text-left text-zinc-400 text-sm">-</td>
                 <td className="py-4 px-4 text-center text-white font-bold text-sm">
-                  <Amount>{formatCurrency(computedMetrics.summary.openCostEur || totalAmount, "EUR")}</Amount>
+                  <Amount>{formatCurrency(openCostEur, "EUR")}</Amount>
                 </td>
                 <td className="py-4 px-4 text-center text-yellow-500 font-bold text-sm">
-                  {avgRate > 0 ? avgRate.toFixed(4) : "-"}
+                  {openAvgRate > 0 ? openAvgRate.toFixed(4) : "-"}
                 </td>
                 <td className="py-4 px-4 text-center text-purple-400 font-bold text-sm">
                   {currentRate > 0 ? currentRate.toFixed(4) : "-"}
                 </td>
                 <td className="py-4 px-4 text-right font-bold text-white text-sm">
-                  <Amount>{formatCurrency(openRowValue || totalCurrentValue, "EUR")}</Amount>
+                  <Amount>{formatCurrency(openRowValue, "EUR")}</Amount>
                 </td>
                 <td className="py-4 px-4 text-right text-sm">
                   <div className="flex flex-col items-end gap-1">
-                    <span className={`text-lg font-bold ${(openRowDifference || totalDifference) >= 0 ? "text-green-400" : "text-red-400"}`}>
-                      {computedMetrics.summary.openCostEur > 0
-                        ? formatPercentage((openRowDifference || totalDifference) / computedMetrics.summary.openCostEur * 100)
-                        : totalAmount > 0
-                          ? formatPercentage((totalDifference / totalAmount) * 100)
-                          : "-"}
+                    <span className={`text-lg font-bold ${openRowDifference >= 0 ? "text-green-400" : "text-red-400"}`}>
+                      {formatPercentage(openRowPercentage)}
                     </span>
-                    <span className={`text-xs ${(openRowDifference || totalDifference) >= 0 ? "text-green-300" : "text-red-300"}`}>
-                      <Amount>{formatCurrency(Math.abs(openRowDifference || totalDifference), "EUR")}</Amount>
+                    <span className={`text-xs ${openRowDifference >= 0 ? "text-green-300" : "text-red-300"}`}>
+                      <Amount>{formatCurrency(Math.abs(openRowDifference), "EUR")}</Amount>
                     </span>
                   </div>
                 </td>

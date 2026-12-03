@@ -3,24 +3,39 @@
 import { useState } from 'react';
 import { PlusIcon, CloseIcon } from '../icons';
 import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
+import { readApiError, todayInputValue } from '@/lib/hooks/formHelpers';
+import FormError from './FormError';
 
-export default function QuickAddTransaction({ onTransactionAdded }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [formData, setFormData] = useState({
+function initialForm() {
+  return {
     ticker: '',
     type: 'BUY',
     assetType: 'STOCK',
     quantity: '',
     pricePerUnit: '',
     fees: '0',
-    date: new Date().toISOString().split('T')[0],
-  });
+    date: todayInputValue(),
+  };
+}
+
+export default function QuickAddTransaction({ onTransactionAdded }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [formData, setFormData] = useState(initialForm);
   const [loading, setLoading] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
   const backdropProps = useBackdropClose(() => setIsOpen(false));
+
+  const openModal = () => {
+    // La fecha por defecto es la del día en que se abre el formulario, no la de carga de la página
+    setFormData((prev) => ({ ...prev, date: todayInputValue() }));
+    setSubmitError(null);
+    setIsOpen(true);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setSubmitError(null);
 
     try {
       const token = localStorage.getItem('auth_token');
@@ -34,29 +49,22 @@ export default function QuickAddTransaction({ onTransactionAdded }) {
           ...formData,
           quantity: parseFloat(formData.quantity),
           pricePerUnit: parseFloat(formData.pricePerUnit),
-          fees: parseFloat(formData.fees),
+          fees: parseFloat(formData.fees) || 0,
         }),
       });
 
       if (response.ok) {
         setIsOpen(false);
-        setFormData({
-          ticker: '',
-          type: 'BUY',
-          assetType: 'STOCK',
-          quantity: '',
-          pricePerUnit: '',
-          fees: '0',
-          date: new Date().toISOString().split('T')[0],
-        });
+        setFormData(initialForm());
         if (onTransactionAdded) {
           onTransactionAdded();
         }
       } else {
-        console.error('Error adding transaction');
+        setSubmitError(await readApiError(response, 'No se pudo guardar la transacción'));
       }
     } catch (error) {
       console.error('Error:', error);
+      setSubmitError('No se pudo conectar con el servidor. Inténtalo de nuevo.');
     } finally {
       setLoading(false);
     }
@@ -70,7 +78,7 @@ export default function QuickAddTransaction({ onTransactionAdded }) {
   return (
     <>
       <button
-        onClick={() => setIsOpen(true)}
+        onClick={openModal}
         className="btn-primary fixed bottom-8 right-8 z-50 h-14 w-14 rounded-full p-0 shadow-lg transition-all hover:scale-110"
         title="Agregar Transacción"
       >
@@ -222,6 +230,8 @@ export default function QuickAddTransaction({ onTransactionAdded }) {
                   />
                 </div>
               </div>
+
+              <FormError message={submitError} />
 
               <div className="flex gap-3 pt-4">
                 <button

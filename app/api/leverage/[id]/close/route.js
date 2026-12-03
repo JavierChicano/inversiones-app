@@ -11,7 +11,7 @@ import { validateCloseLeveragedPosition } from '@/lib/validation/leverage';
  */
 export async function POST(request, { params }) {
   try {
-    const auth = requireUser(request);
+    const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
     const { id } = await params;

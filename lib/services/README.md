@@ -17,10 +17,19 @@ Este servicio se encarga de obtener datos de assets (acciones y criptomonedas) d
 
 ### 2. Twelve Data (Acciones)
 - **API:** https://api.twelvedata.com
-- **Tipo:** Requiere API key (plan gratuito: 800 requests/día)
+- **Tipo:** Requiere API key (plan gratuito: 8 créditos/minuto y 800/día; cada símbolo consultado cuesta 1 crédito, vaya solo o en lote)
 - **Datos proporcionados:**
   - Nombre completo de la empresa
   - Precio de cierre actual
+
+**Reparto del cupo por minuto** (`assetRefresh.service.js`): acciones, índices y forex se ordenan
+por antigüedad (primero los que no tienen precio, luego los que llevan más tiempo sin actualizarse)
+y en cada ejecución solo se piden los que caben en los créditos que quedan en ese minuto. El resto
+vuelve como `deferred` y, al ser ahora los más antiguos, entra el primero en la siguiente ejecución:
+con más de 8 activos todos se van actualizando por turnos en lugar de fallar siempre los mismos.
+El contador de créditos vive en la tabla `rate_limits` (clave `twelvedata:credits`) y lo comparten
+el cron, el botón "Actualizar" y las altas de assets. Con un plan de pago, sube
+`TWELVE_DATA_CREDITS_PER_MINUTE`.
   
 **Configuración:**
 ```bash

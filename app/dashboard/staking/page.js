@@ -21,7 +21,7 @@ import { formatCoin, formatUsd } from '@/lib/utils/formatters';
 export default function StakingHubPage() {
   const { token } = useAuth();
   const { refreshVersion } = useRefresh();
-  const { getCachedData, setCachedData, invalidateCache } = useCache();
+  const { getCachedData, setCachedData, invalidateAllDashboardData } = useCache();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -94,8 +94,8 @@ export default function StakingHubPage() {
       throw new Error(errorBody.error || 'No fue posible crear la posición');
     }
 
-    invalidateCache('staking-hub');
-    invalidateCache('dashboard-stats');
+    // El staking toca dashboard, perfil y transacciones (recompensas): se vacía toda la caché
+    invalidateAllDashboardData();
     await fetchStakingData(true);
   };
 
@@ -121,8 +121,7 @@ export default function StakingHubPage() {
       throw new Error(errorBody.error || 'No fue posible retirar el staking');
     }
 
-    invalidateCache('staking-hub');
-    invalidateCache('dashboard-stats');
+    invalidateAllDashboardData();
     await fetchStakingData(true);
     setSelectedPosition(null);
   };
@@ -249,20 +248,26 @@ export default function StakingHubPage() {
         <StakingHistoryTable history={data.history} />
       </section>
 
-      <AddStakingPositionModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSubmit={handleCreatePosition}
-        assets={data.availableCryptos || []}
-        holdings={data.summary.ownedByTicker || []}
-      />
+      {/* Los modales se montan al abrirse: cada apertura empieza con el formulario limpio */}
+      {isModalOpen && (
+        <AddStakingPositionModal
+          isOpen
+          onClose={() => setIsModalOpen(false)}
+          onSubmit={handleCreatePosition}
+          assets={data.availableCryptos || []}
+          holdings={data.summary.ownedByTicker || []}
+        />
+      )}
 
-      <UnstakeStakingModal
-        isOpen={isUnstakeModalOpen}
-        onClose={() => setIsUnstakeModalOpen(false)}
-        onSubmit={handleUnstakeSubmit}
-        position={selectedPosition}
-      />
+      {isUnstakeModalOpen && selectedPosition && (
+        <UnstakeStakingModal
+          key={selectedPosition.id}
+          isOpen
+          onClose={() => setIsUnstakeModalOpen(false)}
+          onSubmit={handleUnstakeSubmit}
+          position={selectedPosition}
+        />
+      )}
     </div>
   );
 }

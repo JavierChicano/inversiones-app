@@ -57,6 +57,6 @@ TURSO_DATABASE_URL=file:local.db bun run db:restore backups/backup-01-09-2026.sq
 ## Notas
 
 - El dump es SQL estándar de SQLite: también se puede importar con `sqlite3 copia.db < backup.sql` o con `turso db shell <db> < backup.sql`.
-- La restauración se ejecuta dentro de una transacción con `foreign_keys=OFF`: o se aplica entera o no se aplica nada.
+- La restauración (borrado de las tablas actuales incluido) se ejecuta dentro de una única transacción con `foreign_keys=OFF`: o se aplica entera o no se aplica nada, y la base de datos queda como estaba.
 - Las tablas se vuelcan en orden de dependencias (padres antes que hijos) y se borran en orden inverso.
 - En Windows, `next dev` (Turbopack) falla con `@aws-sdk/client-s3` por permisos de symlink (error 1314). Usa `bun run dev -- --webpack` para probar el endpoint en local. En Vercel no afecta.

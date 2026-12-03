@@ -1,14 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { EyeIcon, EyeOffIcon } from './icons';
 import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
 
 export default function AuthModal() {
-  const router = useRouter();
-  const { isAuthModalOpen, closeAuthModal, login } = useAuth();
+  const { isAuthModalOpen, closeAuthModal, authenticate } = useAuth();
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -39,45 +37,21 @@ export default function AuthModal() {
     setLoading(true);
 
     try {
-      const endpoint = isLogin ? '/api/auth/login' : '/api/auth/register';
-      const body = isLogin 
-        ? { email, password } 
-        : { email, password, name };
+      await authenticate(
+        isLogin ? 'login' : 'register',
+        isLogin ? { email, password } : { email, password, name }
+      );
 
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-
-      // Verificar si la respuesta es JSON
-      const contentType = response.headers.get('content-type');
-      if (!contentType || !contentType.includes('application/json')) {
-        throw new Error('Error del servidor. Por favor, intenta de nuevo.');
-      }
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || `Error al ${isLogin ? 'iniciar sesión' : 'registrarse'}`);
-      }
-
-      // Guardar usuario y token
-      login(data.user, data.token);
       resetForm();
       closeAuthModal();
-      // Redirigir al dashboard
-      router.replace('/dashboard');
-      router.refresh();
+
+      // Entrar al dashboard con una carga completa del documento, no con el router cliente.
+      // El router guarda ~5 min la respuesta de cada ruta, incluida la redirección a "/" que
+      // devuelve el proxy cuando aún no hay cookie de sesión (y router.refresh() no la borra):
+      // una navegación SPA la reutilizaría y devolvería al inicio justo después de iniciar sesión.
+      window.location.replace('/dashboard');
     } catch (err) {
-      // Manejo mejorado de errores
-      if (err.name === 'SyntaxError') {
-        setError('Error de conexión con el servidor. Por favor, verifica tu conexión.');
-      } else if (err.message.includes('Failed to fetch')) {
-        setError('No se pudo conectar con el servidor. Verifica tu conexión a internet.');
-      } else {
-        setError(err.message);
-      }
+      setError(err.message || 'Error inesperado. Por favor, intenta de nuevo.');
     } finally {
       setLoading(false);
     }

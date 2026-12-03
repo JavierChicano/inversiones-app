@@ -1,10 +1,8 @@
 'use client';
 import { useAuth } from "@/context/AuthContext";
-import { useRouter } from "next/navigation";
 
 export default function Home() {
   const { isAuthenticated, openAuthModal } = useAuth();
-  const router = useRouter();
 
   const keyModules = [
     {
@@ -53,7 +51,8 @@ export default function Home() {
 
   const handleCTAClick = () => {
     if (isAuthenticated) {
-      router.push('/dashboard');
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- carga completa intencionada: ver components/DashboardLink.js
+      window.location.assign('/dashboard');
     } else {
       openAuthModal();
     }
