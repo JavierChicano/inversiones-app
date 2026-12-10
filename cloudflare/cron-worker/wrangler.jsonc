@@ -1,0 +1,29 @@
+{
+  // Reloj de la app: un cron que llama a los endpoints /api/cronjobs/* de Vercel.
+  // Instrucciones de despliegue en README.md (esta misma carpeta).
+
+  // Debe coincidir con el nombre del Worker en Cloudflare: si no, la compilación falla
+  "name": "inversiones-app",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-10",
+
+  // Sin dirección pública: el Worker solo se ejecuta por su cron
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // Cada 20 minutos, en UTC. Qué se llama en cada ejecución lo decide src/schedule.js.
+  // Un solo cron: el plan gratuito permite 5 por cuenta.
+  "triggers": {
+    "crons": ["*/20 * * * *"]
+  },
+
+  // Registro de cada ejecución en el panel de Cloudflare (se conserva 7 días)
+  "observability": {
+    "enabled": true
+  },
+
+  // Los secretos VERCEL_URL y CRON_SECRET no van aquí: se guardan en el panel del Worker
+  // (Settings → Variables and Secrets, tipo Secret). Con keep_vars, un despliegue tampoco borra
+  // las variables de texto que se hayan puesto allí.
+  "keep_vars": true
+}

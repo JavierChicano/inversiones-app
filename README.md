@@ -9,7 +9,7 @@ Aplicación Next.js (App Router) para registrar operaciones de acciones y cripto
 - Autenticación propia con JWT (cookie `auth_token` para el proxy de `/dashboard`, cabecera `Authorization: Bearer` para la API) y contraseñas con scrypt.
 - Precios externos: Twelve Data (acciones y forex) y CoinGecko (cripto).
 - Horarios y festivos de mercado (reloj de la página de inicio y barra de navegación): calculados por reglas para cualquier año en `lib/utils/marketHolidays.js`; para Londres y Tokio se leen además las listas oficiales (GOV.UK y Oficina del Gabinete de Japón) vía `/api/markets/holidays`, que recogen los festivos extraordinarios.
-- Cron jobs vía GitHub Actions que llaman a los endpoints de `/api/cronjobs/*` en Vercel (refresco de precios, snapshots diarios, backup mensual a Cloudflare R2).
+- Cron jobs: un Worker de Cloudflare (`cloudflare/cron-worker`) llama a su hora a los endpoints de `/api/cronjobs/*` en Vercel (refresco de precios cada 20 minutos, snapshot cada hora, backup mensual a Cloudflare R2). Los workflows de GitHub Actions quedan para lanzarlos a mano.
 
 ## Puesta en marcha
 
@@ -29,7 +29,7 @@ Variables de entorno:
 | `TWELVE_DATA_CREDITS_PER_MINUTE` | Opcional. Créditos por minuto del plan de Twelve Data (por defecto 8, el plan gratuito) |
 | `REGISTRATION_DISABLED` | Opcional. Con `true` no se admiten cuentas nuevas |
 | `COINGECKO_API_URL` | Opcional, por defecto la API pública de CoinGecko |
-| `CRON_SECRET` | Autoriza las llamadas de los cron jobs |
+| `CRON_SECRET` | Autoriza las llamadas de los cron jobs (el mismo valor va como secreto en el Worker de Cloudflare y en GitHub) |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Backups en Cloudflare R2 (ver `scripts/db/README.md`) |
 
 Requisitos: **Node.js 26** (LTS; versión indicada en `.node-version`) y **Bun 1.2+**. Next.js 16 funciona con Node ≥ 20.9; en Vercel el proyecto corre con la versión por defecto de la plataforma (24.x), ya que Vercel Functions aún no ofrece Node 26.

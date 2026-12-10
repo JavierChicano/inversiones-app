@@ -42,3 +42,7 @@ next-env.d.ts
 
 # db backups (scripts/db/dump.ts)
 /backups
+
+# cloudflare worker (cloudflare/cron-worker): secretos locales y caché de wrangler
+.dev.vars
+.wrangler/

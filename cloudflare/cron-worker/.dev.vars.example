@@ -1,0 +1,8 @@
+# Secretos para probar el Worker en local (`wrangler dev`). Copia este fichero como `.dev.vars`
+# (está en .gitignore) y pon tus valores. En producción se guardan en el panel del Worker.
+
+# Dirección de la app, sin barra final. Para pruebas, la de `next dev`.
+VERCEL_URL="http://localhost:3000"
+
+# El mismo CRON_SECRET que tiene la app
+CRON_SECRET="pon-aqui-el-secreto"

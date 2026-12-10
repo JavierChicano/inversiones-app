@@ -1,10 +1,8 @@
 name: Actualizar Precios de Assets
 
+# Solo manual. La ejecución periódica (cada 20 minutos) la lanza el Worker de Cloudflare
+# (cloudflare/cron-worker): el `schedule` de GitHub Actions no garantiza la cadencia.
 on:
-  schedule:
-    # Cada 20 minutos
-    - cron: '*/20 * * * *'
-  # Permite ejecución manual desde GitHub Actions
   workflow_dispatch:
 
 jobs:

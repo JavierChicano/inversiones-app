@@ -1,9 +1,8 @@
 name: Generar Snapshot Diario de Cartera y Sanitización de Assets
 
+# Solo manual. La ejecución periódica (cada hora) la lanza el Worker de Cloudflare
+# (cloudflare/cron-worker): el `schedule` de GitHub Actions no garantiza la cadencia.
 on:
-  schedule:
-    # Cada hora
-    - cron: '0 * * * *'
   workflow_dispatch:
 
 jobs:

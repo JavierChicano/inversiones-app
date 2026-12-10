@@ -87,8 +87,10 @@ Todas las rutas (salvo auth, cron y `/api/markets/holidays`) exigen `Authorizati
 
 ## Cron jobs (`Authorization: Bearer <CRON_SECRET>`)
 
+Los lanza a su hora (UTC) el Worker de Cloudflare de `cloudflare/cron-worker`; en la ejecución de en punto, el snapshot va después del refresco de precios. También pueden lanzarse a mano desde GitHub Actions.
+
 | Método | Ruta | Programación | Descripción |
 | --- | --- | --- | --- |
 | `POST` | `/api/cronjobs/refresh-assets` | cada 20 min | Refresca precios de todos los usuarios (acciones solo con mercado abierto, assets inactivos omitidos; incluye posiciones al contado, apalancadas y watchlists). Los activos de Twelve Data se piden por antigüedad hasta agotar el cupo por minuto; el resto queda `deferred` para la siguiente ejecución. `502` si no se consigue ni un precio. Con un JWT de usuario refresca solo ese usuario. |
 | `POST` | `/api/cronjobs/snapshot` | cada hora | Activa/desactiva assets (según las posiciones abiertas de cada usuario) y guarda un snapshot de cartera por usuario. `500` si no se pueden guardar los snapshots. |
-| `POST` | `/api/cronjobs/backup-db` | día 1 de cada mes | Dump SQL completo subido a Cloudflare R2. |
+| `POST` | `/api/cronjobs/backup-db` | día 1 de cada mes, 03:00 UTC | Dump SQL completo subido a Cloudflare R2. |
