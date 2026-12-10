@@ -1,0 +1,11 @@
+{
+  "name": "inversiones-app-cron-worker",
+  "private": true,
+  "type": "module",
+  "description": "Worker de Cloudflare que lanza los cron jobs de la app. Sin dependencias: este fichero existe para que la compilación de Cloudflare no instale ni compile la app de Next de la raíz.",
+  "scripts": {
+    "build": "echo \"Nada que compilar: Wrangler empaqueta el Worker al desplegar\"",
+    "dev": "npx wrangler dev --test-scheduled",
+    "deploy": "npx wrangler deploy"
+  }
+}

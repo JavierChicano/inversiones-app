@@ -23,6 +23,7 @@ El Worker se despierta cada 20 minutos (hora UTC) y decide qué llamar en `src/s
 | Fichero | Qué es |
 | --- | --- |
 | `wrangler.jsonc` | Configuración del Worker: nombre, cron y registro de ejecuciones. |
+| `package.json` | Sin dependencias. Hace de esta carpeta un proyecto propio: sin él, la compilación de Cloudflare instala las dependencias de la app de Next de la raíz y `bun run build` lanza su `next build`. |
 | `src/index.js` | Punto de entrada: el manejador `scheduled` que invoca el cron. |
 | `src/schedule.js` | Qué tareas tocan en cada ejecución y cómo se llaman (con tests en `tests/unit/cronWorker.test.js`). |
 | `.dev.vars.example` | Plantilla de los secretos para pruebas en local. |
@@ -36,7 +37,7 @@ El Worker `inversiones-app` de Cloudflare está conectado a este repositorio (Wo
 | Ajuste | Valor |
 | --- | --- |
 | Directorio raíz | `/cloudflare/cron-worker` |
-| Comando de compilación | vacío (no hay nada que compilar; Wrangler empaqueta el código) |
+| Comando de compilación | vacío (no hay nada que compilar; Wrangler empaqueta el código). Si se deja `bun run build`, ejecuta el script de `package.json`, que no hace nada |
 | Comando de implementación | `npx wrangler deploy` |
 | Variables de compilación | ninguna (no llegan al Worker en ejecución) |
 | Rutas de inspección (*build watch paths*), opcional | incluir `cloudflare/cron-worker/*`, para no redesplegar con cada push de la app |
