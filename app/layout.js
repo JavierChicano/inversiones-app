@@ -1,4 +1,4 @@
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { CacheProvider } from "@/context/CacheContext";
@@ -18,8 +18,16 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// Serif de la marca y de los titulares de la página de inicio (utilidad `font-display`)
+const newsreader = Newsreader({
+  variable: "--font-newsreader",
+  subsets: ["latin"],
+  axes: ["opsz"],
+  display: "swap",
+});
+
 export const metadata = {
-  title: "Dashboard Inversiones",
+  title: "TrackStocks",
   description:
     "Página para ver de manera rápida el dashboard de tus inversiones.",
 };
@@ -32,7 +40,7 @@ export default function RootLayout({ children }) {
         <script dangerouslySetInnerHTML={{ __html: PRIVACY_INIT_SCRIPT }} />
       </head>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${newsreader.variable} antialiased`}
         suppressHydrationWarning
       >
         <Analytics/>

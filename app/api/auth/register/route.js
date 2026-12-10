@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createUser } from '@/lib/repository/user.repository';
 import { generateToken } from '@/lib/auth/jwt';
 import { setAuthCookie } from '@/lib/auth/cookies';
+import { toPublicUser } from '@/lib/auth/publicUser';
 import { getClientIp } from '@/lib/auth/request';
 import { AUTH_LIMITS, checkLimits, recordAttempt } from '@/lib/auth/limits';
 import { jsonError, readJsonBody, validationError } from '@/lib/api/http';
@@ -33,12 +34,7 @@ export async function POST(request) {
       {
         success: true,
         token,
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          currencyPreference: user.currencyPreference,
-        },
+        user: toPublicUser(user),
         message: 'Usuario registrado exitosamente',
       },
       { status: 201 }

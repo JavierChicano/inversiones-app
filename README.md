@@ -8,6 +8,7 @@ Aplicación Next.js (App Router) para registrar operaciones de acciones y cripto
 - **Turso / libsql** con **Drizzle ORM**. Esquema en `lib/db/schema.js`, migraciones SQL en `drizzle/`.
 - Autenticación propia con JWT (cookie `auth_token` para el proxy de `/dashboard`, cabecera `Authorization: Bearer` para la API) y contraseñas con scrypt.
 - Precios externos: Twelve Data (acciones y forex) y CoinGecko (cripto).
+- Horarios y festivos de mercado (reloj de la página de inicio y barra de navegación): calculados por reglas para cualquier año en `lib/utils/marketHolidays.js`; para Londres y Tokio se leen además las listas oficiales (GOV.UK y Oficina del Gabinete de Japón) vía `/api/markets/holidays`, que recogen los festivos extraordinarios.
 - Cron jobs vía GitHub Actions que llaman a los endpoints de `/api/cronjobs/*` en Vercel (refresco de precios, snapshots diarios, backup mensual a Cloudflare R2).
 
 ## Puesta en marcha
@@ -68,7 +69,7 @@ lib/api/            Helpers HTTP (lectura de JSON, respuestas de error)
 lib/auth/           JWT, cookies, contraseñas y extracción del usuario de la petición
 lib/db/             Cliente, esquema Drizzle y generador de dumps
 lib/repository/     Acceso a datos por entidad
-lib/services/       Proveedores de precios, refresco de assets, backups
+lib/services/       Proveedores de precios, refresco de assets, festivos oficiales, backups
 lib/utils/          Cálculo puro: cartera, divisas, aportaciones, mercado, formateo
 lib/validation/     Validadores de entrada compartidos por las rutas
 drizzle/            Migraciones SQL (una carpeta por migración)

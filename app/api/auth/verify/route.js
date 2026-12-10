@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getBearerToken, validateSessionToken } from '@/lib/auth/request';
 import { AUTH_COOKIE_NAME, setAuthCookie } from '@/lib/auth/cookies';
+import { toPublicUser } from '@/lib/auth/publicUser';
 import { jsonError, readJsonBody } from '@/lib/api/http';
 
 /**
@@ -20,12 +21,7 @@ async function verifySession(token) {
 
   const response = NextResponse.json({
     success: true,
-    user: {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      currencyPreference: user.currencyPreference,
-    },
+    user: toPublicUser(user),
     valid: true,
   });
 

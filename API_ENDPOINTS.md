@@ -1,6 +1,6 @@
 # API Endpoints
 
-Todas las rutas (salvo auth y cron) exigen `Authorization: Bearer <JWT>`. Un token ausente o inválido devuelve `401`; también uno revocado al cerrar sesión, uno anterior al último cambio de contraseña o el de un usuario que ya no existe. Las entradas se validan en `lib/validation/*` y los errores de validación devuelven `400` con `{ error }`. Cuando se agota un cupo de intentos la respuesta es `429` con cabecera `Retry-After`.
+Todas las rutas (salvo auth, cron y `/api/markets/holidays`) exigen `Authorization: Bearer <JWT>`. Un token ausente o inválido devuelve `401`; también uno revocado al cerrar sesión, uno anterior al último cambio de contraseña o el de un usuario que ya no existe. Las entradas se validan en `lib/validation/*` y los errores de validación devuelven `400` con `{ error }`. Cuando se agota un cupo de intentos la respuesta es `429` con cabecera `Retry-After`.
 
 ## Autenticación
 
@@ -9,7 +9,7 @@ Todas las rutas (salvo auth y cron) exigen `Authorization: Bearer <JWT>`. Un tok
 | `POST` | `/api/auth/register` | Registro. Body `{ email, password, name? }`. Devuelve token y fija la cookie `auth_token`. `409` si el email existe. `403` si `REGISTRATION_DISABLED=true`. Cupo: 5 altas por hora e IP. |
 | `POST` | `/api/auth/login` | Login. Body `{ email, password }`. Migra hashes antiguos a scrypt de forma transparente. Cupo de contraseñas fallidas: 10 por email y 30 por IP cada 15 min. |
 | `POST` | `/api/auth/logout` | Borra la cookie de sesión y revoca el token enviado (cabecera `Authorization` y/o cookie): deja de ser válido aunque exista una copia. |
-| `GET` / `POST` | `/api/auth/verify` | Verifica el token (cabecera o body `{ token }`) y devuelve el usuario. El `GET`, si el token es válido y la cookie de sesión falta o es distinta, la vuelve a fijar con ese token. |
+| `GET` / `POST` | `/api/auth/verify` | Verifica el token (cabecera o body `{ token }`) y devuelve el usuario (`id, email, name, currencyPreference, navbarMarkets`, igual que registro y login). El `GET`, si el token es válido y la cookie de sesión falta o es distinta, la vuelve a fijar con ese token. |
 | `POST` | `/api/auth/change-password` | Body `{ currentPassword, newPassword, confirmPassword }`. Invalida todos los tokens anteriores y devuelve `{ token }` nuevo (también renueva la cookie). Cupo: 5 contraseñas actuales incorrectas cada 15 min. |
 
 ## Dashboard y análisis
@@ -19,6 +19,13 @@ Todas las rutas (salvo auth y cron) exigen `Authorization: Bearer <JWT>`. Un tok
 | `GET` | `/api/dashboard/stats` | Estadísticas, distribución por activo (con lotes abiertos; `hasPrice: false` si el activo aún no tiene precio, en cuyo caso se valora a coste), progresión de snapshots (cada punto con `realizedGain`, el P&L realizado acumulado hasta su fecha) y transacciones del rango. Incluye `leverage` con el resumen de la operativa apalancada en USD y EUR. Query: `startDate`, `endDate`, `sampleEvery`, `maxSnapshots`, `onlyProgression=1`. |
 | `GET` | `/api/analytics/closed-positions` | Análisis de ventas por ticker (EUR), progresión de ganancias y métricas globales. Los cierres apalancados se funden en la fila de su ticker (garantía como invertido y P&L neto como resultado; cada operación lleva `leveraged: true` y la fila `leveragedTrades`) y las métricas desglosan `metrics.spot` y `metrics.leverage`. |
 | `GET` | `/api/profile/contributions` | Disciplina de aportación mensual (desde cambios de divisa; si no hay, desde transacciones). |
+| `PATCH` | `/api/profile/preferences` | Body `{ navbarMarkets }`: ids de los mercados que el usuario ve en la barra de navegación (`[]` = ninguno) o `null` para todos. Un id desconocido devuelve `400`. Devuelve `{ user }` con el mismo formato que el login. |
+
+## Mercados
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| `GET` | `/api/markets/holidays` | **Pública.** Listas oficiales de festivos para los calendarios que tienen fuente: Londres (`lse`, GOV.UK) y Tokio (`tse`, Oficina del Gabinete de Japón). Devuelve `{ calendars: { lse, tse }, updatedAt }`, cada calendario como `{ years, dates }` o `null` si su fuente falló. El cliente las combina con los festivos calculados por reglas (`lib/utils/marketHolidays.js`). Cacheada 12 h en memoria y en la CDN (10 min si alguna fuente falla). |
 
 ## Transacciones
 

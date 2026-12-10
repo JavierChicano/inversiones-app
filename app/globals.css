@@ -40,6 +40,20 @@
   --color-warning: var(--warning);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  /* Serif de la marca y de los titulares de la página de inicio (se carga en app/layout.js) */
+  --font-display: var(--font-newsreader), ui-serif, Georgia, serif;
+}
+
+@theme {
+  /* Entrada de los bloques de la página de inicio */
+  --animate-rise: rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
 }
 
 body {
@@ -117,4 +131,37 @@ button {
 html[data-privacy="on"] .sensitive {
   filter: blur(7px);
   user-select: none;
+}
+
+/* Página de inicio (components/home) ------------------------------------------------------- */
+
+/* Color del cielo a la hora que marca el reloj de mercados. Registrado como color para que
+   pueda animarse; fuera de la página de inicio vale el cian del mediodía. */
+@property --sky {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #67e8f9;
+}
+
+.sky-tint {
+  transition: --sky 500ms linear;
+}
+
+/* Punto que da una vuelta por minuto al anillo interior del reloj */
+@keyframes dial-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dial-orbit {
+    animation: dial-orbit 60s linear infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise {
+    animation: none;
+  }
 }

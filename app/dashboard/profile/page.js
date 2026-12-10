@@ -5,6 +5,7 @@ import ProfileSummary from '@/components/profile/ProfileSummary';
 import ContributionDisciplineChart from '@/components/profile/ContributionDisciplineChart';
 import ReportsSection from '@/components/profile/ReportsSection';
 import ChangePasswordModal from '@/components/profile/ChangePasswordModal';
+import MarketPreferences from '@/components/profile/MarketPreferences';
 import UploadReportModal from '@/components/profile/UploadReportModal';
 import { LockIcon, PlusIcon, RefreshIcon } from '@/components/icons';
 import { useAuth } from '@/context/AuthContext';
@@ -12,9 +13,10 @@ import { useRefresh } from '@/app/dashboard/layout';
 import { useCache } from '@/context/CacheContext';
 import { exportUserDataToCSV } from '@/lib/utils/exportData';
 
-function Section({ title, description, action, children }) {
+function Section({ id, title, description, action, children }) {
   return (
-    <div className="mt-5 bg-zinc-800/50 rounded-lg p-5 border border-zinc-700/50">
+    // scroll-mt: al llegar con un ancla (#mercados) el título no queda bajo la barra fija
+    <div id={id} className="mt-5 scroll-mt-20 bg-zinc-800/50 rounded-lg p-5 border border-zinc-700/50">
       <div className="flex items-start justify-between gap-3 mb-4">
         <div>
           <h3 className="text-base font-semibold text-white">{title}</h3>
@@ -237,6 +239,14 @@ export default function ProfilePage() {
           description="Radiografías de cartera guardadas, con el periodo que cubre cada una."
         >
           <ReportsSection refreshKey={reportsRefreshKey} />
+        </Section>
+
+        <Section
+          id="mercados"
+          title="Mercados en la barra superior"
+          description="Elige de qué mercados quieres ver el estado y el horario en la barra de navegación: todos, solo algunos o ninguno. Se guarda en tu cuenta."
+        >
+          <MarketPreferences />
         </Section>
       </div>
 

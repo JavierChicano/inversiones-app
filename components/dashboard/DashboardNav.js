@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useRefresh } from "@/app/dashboard/layout";
 import { usePrivacy } from "@/context/PrivacyContext";
+import BrandMark from "../BrandMark";
 import {
   GridIcon,
   ClipboardListIcon,
@@ -12,7 +13,6 @@ import {
   UserIcon,
   RefreshIcon,
   ChevronRightIcon,
-  WalletGrowthIcon,
   WatchlistIcon,
   CurrencyIcon,
   CoinStackIcon,
@@ -169,7 +169,7 @@ export default function DashboardNav() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="flex items-center text-3xl gap-2 font-bold text-foreground mb-2">
-            <WalletGrowthIcon className="h-12 w-12" /> Dashboard de Inversiones
+            <BrandMark className="h-10 w-10" /> Dashboard de TrackStocks
           </h1>
           <p className="text-zinc-400">
             Gestiona y visualiza tu portfolio de inversiones

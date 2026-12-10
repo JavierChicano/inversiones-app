@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { validateUserCredentials } from '@/lib/repository/user.repository';
 import { generateToken } from '@/lib/auth/jwt';
 import { setAuthCookie } from '@/lib/auth/cookies';
+import { toPublicUser } from '@/lib/auth/publicUser';
 import { getClientIp } from '@/lib/auth/request';
 import { AUTH_LIMITS, checkLimits, clearAttempts, recordAttempt } from '@/lib/auth/limits';
 import { jsonError, readJsonBody, validationError } from '@/lib/api/http';
@@ -36,12 +37,7 @@ export async function POST(request) {
     const response = NextResponse.json({
       success: true,
       token,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        currencyPreference: user.currencyPreference,
-      },
+      user: toPublicUser(user),
       message: 'Inicio de sesión exitoso',
     });
 

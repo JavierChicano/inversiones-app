@@ -193,6 +193,16 @@ export function AuthProvider({ children }) {
     return saveSession(newToken, current.user);
   }, []);
 
+  /**
+   * Sustituye los datos del usuario de la sesión actual (p. ej. tras guardar sus preferencias).
+   * Devuelve `false` si no hay sesión o no se puede escribir en el almacenamiento.
+   */
+  const updateUser = useCallback((nextUser) => {
+    const current = getSessionSnapshot();
+    if (!nextUser || !current.token) return false;
+    return saveSession(current.token, nextUser);
+  }, []);
+
   const openAuthModal = useCallback(() => setIsAuthModalOpen(true), []);
   const closeAuthModal = useCallback(() => setIsAuthModalOpen(false), []);
 
@@ -206,11 +216,23 @@ export function AuthProvider({ children }) {
       authenticate,
       logout,
       replaceToken,
+      updateUser,
       isAuthModalOpen,
       openAuthModal,
       closeAuthModal,
     }),
-    [user, token, isHydrated, authenticate, logout, replaceToken, isAuthModalOpen, openAuthModal, closeAuthModal]
+    [
+      user,
+      token,
+      isHydrated,
+      authenticate,
+      logout,
+      replaceToken,
+      updateUser,
+      isAuthModalOpen,
+      openAuthModal,
+      closeAuthModal,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
