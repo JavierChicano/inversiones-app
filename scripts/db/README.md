@@ -8,7 +8,7 @@
 | `lib/services/backup.service.js` | Genera el dump y lo sube a R2 con `@aws-sdk/client-s3`. |
 | `app/api/cronjobs/backup-db/route.js` | Endpoint protegido con `CRON_SECRET` que ejecuta el backup. Sube `backup-DD-MM-YYYY.sql` al bucket. |
 | `cloudflare/cron-worker` | Worker de Cloudflare que llama al endpoint el día 1 de cada mes a las 03:00 UTC (igual que a los otros cronjobs). |
-| `.github/workflows/backup-db.yml` | Solo manual: hace `curl` al endpoint para lanzar un backup cuando se quiera. |
+| `.github/workflows/backup-db.yml` | Solo manual (*Backup de la base de datos (manual)*): hace `curl` al endpoint para lanzar un backup cuando se quiera. |
 | `.github/workflows/restore-db.yml` | Solo manual: descarga un backup de R2 y lo restaura en Turso. Antes guarda el estado actual en `pre-restore/`. |
 | `scripts/db/dump.ts` | Dump a fichero local (uso manual). |
 | `scripts/db/restore.ts` | Borra las tablas actuales e importa un dump. Requiere `--yes`. |

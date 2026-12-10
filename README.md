@@ -9,7 +9,7 @@ Aplicación Next.js (App Router) para registrar operaciones de acciones y cripto
 - Autenticación propia con JWT (cookie `auth_token` para el proxy de `/dashboard`, cabecera `Authorization: Bearer` para la API) y contraseñas con scrypt.
 - Precios externos: Twelve Data (acciones y forex) y CoinGecko (cripto).
 - Horarios y festivos de mercado (reloj de la página de inicio y barra de navegación): calculados por reglas para cualquier año en `lib/utils/marketHolidays.js`; para Londres y Tokio se leen además las listas oficiales (GOV.UK y Oficina del Gabinete de Japón) vía `/api/markets/holidays`, que recogen los festivos extraordinarios.
-- Cron jobs: un Worker de Cloudflare (`cloudflare/cron-worker`) llama a su hora a los endpoints de `/api/cronjobs/*` en Vercel (refresco de precios cada 20 minutos, snapshot cada hora, backup mensual a Cloudflare R2). Los workflows de GitHub Actions quedan para lanzarlos a mano.
+- Cron jobs: un Worker de Cloudflare (`cloudflare/cron-worker`) llama a su hora a los endpoints de `/api/cronjobs/*` en Vercel (refresco de precios cada 20 minutos, snapshot cada hora, backup mensual a Cloudflare R2). En GitHub Actions quedan la CI (lint y tests en cada push) y dos workflows manuales: lanzar un backup y restaurar uno.
 
 ## Puesta en marcha
 

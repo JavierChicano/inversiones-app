@@ -87,7 +87,7 @@ Todas las rutas (salvo auth, cron y `/api/markets/holidays`) exigen `Authorizati
 
 ## Cron jobs (`Authorization: Bearer <CRON_SECRET>`)
 
-Los lanza a su hora (UTC) el Worker de Cloudflare de `cloudflare/cron-worker`; en la ejecución de en punto, el snapshot va después del refresco de precios. También pueden lanzarse a mano desde GitHub Actions.
+Los lanza a su hora (UTC) el Worker de Cloudflare de `cloudflare/cron-worker`; en la ejecución de en punto, el snapshot va después del refresco de precios. El backup puede lanzarse además a mano desde GitHub Actions.
 
 | Método | Ruta | Programación | Descripción |
 | --- | --- | --- | --- |

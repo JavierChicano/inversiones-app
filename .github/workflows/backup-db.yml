@@ -1,7 +1,7 @@
-name: Backup mensual de la base de datos
+name: Backup de la base de datos (manual)
 
-# Solo manual. El backup mensual (día 1 a las 03:00 UTC) lo lanza el Worker de Cloudflare
-# (cloudflare/cron-worker): el `schedule` de GitHub Actions no garantiza la cadencia.
+# Botón para lanzar un backup a mano (por ejemplo, antes de una restauración). El backup mensual
+# automático (día 1 a las 03:00 UTC) lo lanza el Worker de Cloudflare (cloudflare/cron-worker).
 on:
   workflow_dispatch:
 

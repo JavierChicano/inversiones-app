@@ -73,7 +73,13 @@ npx wrangler secret put CRON_SECRET
 - **En directo**: `npx wrangler tail` muestra el registro de la siguiente ejecución (a las :00, :20 o :40).
 - **En la app**: los precios y la gráfica de progresión vuelven a moverse con la cadencia esperada.
 
-Para lanzar una tarea a mano siguen estando los workflows de GitHub Actions (*Actions* → elegir workflow → *Run workflow*).
+### Lanzar una tarea a mano
+
+Cloudflare no ofrece un botón para disparar el cron de un Worker en producción. A mano:
+
+- **Precios**: botón *Actualizar* del dashboard de la app.
+- **Backup**: en GitHub, *Actions* → *Backup de la base de datos (manual)* → *Run workflow*.
+- **Snapshot**: no suele hacer falta (hay uno cada hora). Si se necesita, `curl -X POST <dirección de la app>/api/cronjobs/snapshot -H "Authorization: Bearer <CRON_SECRET>"`.
 
 ## Probar en local
 
