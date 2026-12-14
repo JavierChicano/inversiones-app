@@ -2,7 +2,7 @@
 
 import Amount from '../Amount';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
 import { readApiError, todayInputValue } from '@/lib/hooks/formHelpers';
 import { formatUsd as formatCurrency } from '@/lib/utils/formatters';
@@ -42,13 +42,12 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
   const [deleteError, setDeleteError] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const menuRef = useRef(null);
   const itemsPerPage = 15;
 
   // Cerrar menú al hacer clic fuera
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (menuRef.current && !menuRef.current.contains(event.target)) {
+      if (!event.target.closest?.('[data-row-menu]')) {
         setOpenMenuId(null);
       }
     };
@@ -136,6 +135,73 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
     .filter(tx => tx.type === 'SELL')
     .reduce((sum, tx) => sum + (tx.quantity * tx.pricePerUnit - (tx.fees || 0)), 0);
 
+  const formatQuantity = (quantity) =>
+    quantity.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 8 });
+
+  /** Importe de la operación con comisiones: lo que sale de la cuenta al comprar o entra al vender */
+  const amountWithFees = (transaction) => {
+    const gross = transaction.quantity * transaction.pricePerUnit;
+    return transaction.type === 'BUY' ? gross + (transaction.fees || 0) : gross - (transaction.fees || 0);
+  };
+
+  /** Menú de acciones de una fila; lo comparten la tabla y las tarjetas de móvil */
+  const renderRowMenu = (transaction) => (
+    <div data-row-menu className="relative">
+      <button
+        onClick={() => setOpenMenuId(openMenuId === transaction.id ? null : transaction.id)}
+        className="text-zinc-400 hover:text-white transition-colors p-1"
+      >
+        <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+          <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
+        </svg>
+      </button>
+
+      {openMenuId === transaction.id && (
+        <div className="absolute right-0 mt-2 w-48 bg-zinc-800 border border-zinc-700 rounded-lg shadow-lg z-10">
+          {transaction.type === 'BUY' && (
+            <button
+              onClick={() => {
+                setSellModalData(transaction);
+                setOpenMenuId(null);
+              }}
+              className="w-full text-left px-4 py-2 text-sm text-white hover:bg-zinc-700 transition-colors flex items-center gap-2"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              Vender
+            </button>
+          )}
+          <button
+            onClick={() => {
+              setEditModalData(transaction);
+              setOpenMenuId(null);
+            }}
+            className="w-full text-left px-4 py-2 text-sm text-white hover:bg-zinc-700 transition-colors flex items-center gap-2"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+            </svg>
+            Editar
+          </button>
+          <button
+            onClick={() => {
+              setDeleteError(null);
+              setDeleteConfirm(transaction);
+              setOpenMenuId(null);
+            }}
+            className="w-full text-left px-4 py-2 text-sm text-red-400 hover:bg-zinc-700 transition-colors flex items-center gap-2"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+            Borrar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
   const handleDelete = async (transactionId) => {
     if (isDeleting) return;
 
@@ -168,9 +234,9 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
   return (
     <>
       <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6">
-        <div className="flex justify-between items-center mb-4">
+        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <h3 className="text-white text-lg font-semibold">Historial de Transacciones</h3>
-          <div className="flex gap-4 text-sm">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <div className="text-zinc-400">
               Total Compras: <Amount className="text-green-500 font-semibold">{formatCurrency(totalBuyAmount)}</Amount>
             </div>
@@ -180,7 +246,50 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
           </div>
         </div>
         
-        <div className="overflow-x-auto">
+        {/* Móvil: una tarjeta por operación. La tabla de diez columnas obligaba a deslizar a lo
+            ancho y solo dejaba ver la fecha, el ticker y el tipo. */}
+        <ul className="md:hidden">
+          {visibleData.map((transaction, index) => {
+            const txType = getTransactionTypeStyle(transaction.type);
+
+            return (
+              <li key={transaction.id || index} className="border-b border-zinc-800/50 py-3 first:pt-0">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${getAssetColor(transaction.asset?.type)}`} />
+                      <span className="font-semibold text-white">{transaction.assetTicker}</span>
+                      <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold ${txType.bgClass} ${txType.textClass}`}>
+                        {txType.label}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-xs text-zinc-400">
+                      {formatDate(transaction.date)} · <Amount>{formatQuantity(transaction.quantity)}</Amount> ×{' '}
+                      {formatCurrency(transaction.pricePerUnit)}
+                    </div>
+                    {transaction.fees ? (
+                      <div className="mt-0.5 text-xs text-zinc-500">Comisión {formatCurrency(transaction.fees)}</div>
+                    ) : null}
+                  </div>
+                  <div className="flex shrink-0 items-start gap-1">
+                    <div className={`pt-0.5 text-right font-semibold ${transaction.type === 'BUY' ? 'text-red-400' : 'text-green-400'}`}>
+                      <Amount>{transaction.type === 'BUY' ? '-' : '+'}{formatCurrency(amountWithFees(transaction))}</Amount>
+                    </div>
+                    {renderRowMenu(transaction)}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+          <li className="flex items-center justify-between gap-3 pt-3">
+            <span className="font-bold text-white">Balance Neto</span>
+            <span className={`text-lg font-bold ${(totalSellAmount - totalBuyAmount) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+              <Amount>{formatCurrency(totalSellAmount - totalBuyAmount)}</Amount>
+            </span>
+          </li>
+        </ul>
+
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full">
             <thead>
               <tr className="border-b border-zinc-800">
@@ -199,11 +308,7 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
             <tbody>
               {visibleData.map((transaction, index) => {
                 const txType = getTransactionTypeStyle(transaction.type);
-                const totalAmount = transaction.quantity * transaction.pricePerUnit;
-                const totalWithFees = transaction.type === 'BUY' 
-                  ? totalAmount + (transaction.fees || 0)
-                  : totalAmount - (transaction.fees || 0);
-
+                const totalWithFees = amountWithFees(transaction);
                 return (
                   <tr
                     key={transaction.id || index}
@@ -230,12 +335,7 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
                       <Amount>{formatCurrency(totalWithFees)}</Amount>
                     </td>
                     <td className="py-4 px-4 text-center text-zinc-300">
-                      <Amount>
-                        {transaction.quantity.toLocaleString('es-ES', {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 8,
-                        })}
-                      </Amount>
+                      <Amount>{formatQuantity(transaction.quantity)}</Amount>
                     </td>
                     <td className="py-4 px-4 text-center text-zinc-300">
                       {formatCurrency(transaction.pricePerUnit)}
@@ -248,61 +348,8 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
                     }`}>
                       <Amount>{transaction.type === 'BUY' ? '-' : '+'}{formatCurrency(totalWithFees)}</Amount>
                     </td>
-                    <td className="py-4 px-4 text-center relative">
-                      <div ref={openMenuId === transaction.id ? menuRef : null}>
-                        <button
-                          onClick={() => setOpenMenuId(openMenuId === transaction.id ? null : transaction.id)}
-                          className="text-zinc-400 hover:text-white transition-colors p-1"
-                        >
-                          <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
-                            <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
-                          </svg>
-                        </button>
-
-                        {openMenuId === transaction.id && (
-                          <div className="absolute right-0 mt-2 w-48 bg-zinc-800 border border-zinc-700 rounded-lg shadow-lg z-10">
-                            {transaction.type === 'BUY' && (
-                              <button
-                                onClick={() => {
-                                  setSellModalData(transaction);
-                                  setOpenMenuId(null);
-                                }}
-                                className="w-full text-left px-4 py-2 text-sm text-white hover:bg-zinc-700 transition-colors flex items-center gap-2"
-                              >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                </svg>
-                                Vender
-                              </button>
-                            )}
-                            <button
-                              onClick={() => {
-                                setEditModalData(transaction);
-                                setOpenMenuId(null);
-                              }}
-                              className="w-full text-left px-4 py-2 text-sm text-white hover:bg-zinc-700 transition-colors flex items-center gap-2"
-                            >
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                              </svg>
-                              Editar
-                            </button>
-                            <button
-                              onClick={() => {
-                                setDeleteError(null);
-                                setDeleteConfirm(transaction);
-                                setOpenMenuId(null);
-                              }}
-                              className="w-full text-left px-4 py-2 text-sm text-red-400 hover:bg-zinc-700 transition-colors flex items-center gap-2"
-                            >
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                              </svg>
-                              Borrar
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                    <td className="py-4 px-4 text-center">
+                      <div className="inline-block">{renderRowMenu(transaction)}</div>
                     </td>
                   </tr>
                 );

@@ -87,7 +87,7 @@ export default function SplitStatsCard({
             {segments.map((segment) => {
               const tone = SEGMENT_TONES[segment.tone] || SEGMENT_TONES.spot;
               return (
-                <div key={segment.label} className={`h-[78px] min-w-0 rounded-lg border ${tone.border} ${tone.bg} px-2.5 py-2`}>
+                <div key={segment.label} className={`min-h-[94px] min-w-0 rounded-lg border ${tone.border} ${tone.bg} px-2.5 py-2`}>
                   <div className={`flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide ${tone.label}`}>
                     <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
                     {segment.label}
@@ -95,8 +95,11 @@ export default function SplitStatsCard({
                   <div className={`mt-1 truncate text-base font-semibold ${segment.valueClassName || 'text-zinc-100'}`}>
                     {wrap(segment.value)}
                   </div>
-                  {/* La línea de pista siempre ocupa su sitio para que todas las cajas midan lo mismo */}
-                  <div className="mt-0.5 min-h-4 truncate text-[11px] text-zinc-500">{segment.hint ? wrap(segment.hint) : null}</div>
+                  {/* La pista reserva dos líneas: caben los textos largos ("sobre 39.798,17 €") sin
+                      cortarlos y las cajas miden lo mismo tengan una línea o dos */}
+                  <div className="mt-0.5 min-h-8 text-[11px] leading-4 text-zinc-500">
+                    {segment.hint ? wrap(segment.hint) : null}
+                  </div>
                 </div>
               );
             })}

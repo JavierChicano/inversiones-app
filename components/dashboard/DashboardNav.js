@@ -25,7 +25,11 @@ import {
 const REFRESH_COOLDOWN_SECONDS = 30;
 const REFRESH_COOLDOWN_STORAGE_KEY = "dashboard-refresh-cooldown-until";
 
-export default function DashboardNav() {
+/**
+ * @param {{ actionSlotRef?: (node: HTMLElement|null) => void }} props - `actionSlotRef` recibe el
+ *   hueco de la cabecera donde cada página coloca su acción principal (ver HeaderAction).
+ */
+export default function DashboardNav({ actionSlotRef }) {
   const pathname = usePathname();
   const router = useRouter();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -170,19 +174,23 @@ export default function DashboardNav() {
       <div className="relative flex items-center justify-between mb-6">
         <PriceFeedAlert refreshVersion={refreshVersion} />
         <div>
-          <h1 className="flex items-center text-3xl gap-2 font-bold text-foreground mb-2">
-            <BrandMark className="h-10 w-10" /> Dashboard de TrackStocks
+          {/* En móvil el título es algo menor para que quepan los tres botones a su derecha */}
+          <h1 className="flex items-center text-2xl sm:text-3xl gap-2 font-bold text-foreground mb-2">
+            <BrandMark className="h-8 w-8 sm:h-10 sm:w-10" /> Dashboard de TrackStocks
           </h1>
           <p className="text-zinc-400">
             Gestiona y visualiza tu portfolio de inversiones
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          {/* Acción principal de la página (la pinta HeaderAction). Por debajo de `lg` el hueco
+              mide siempre lo mismo, haya botón o no, para que el título no cambie de ancho. */}
+          <div ref={actionSlotRef} className="flex h-[38px] w-[42px] items-center justify-end lg:w-auto" />
           <button
             type="button"
             onClick={togglePrivacy}
             aria-pressed={privacyOn}
-            className={`btn-secondary rounded-lg flex items-center gap-2 ${
+            className={`btn-secondary rounded-lg flex items-center gap-2 px-2.5 sm:px-4 ${
               privacyOn ? "border-cyan-300/25 bg-cyan-300/15 text-cyan-100 hover:bg-cyan-300/20" : ""
             }`}
             title={privacyOn ? "Mostrar importes" : "Ocultar importes"}
@@ -199,7 +207,7 @@ export default function DashboardNav() {
           <button
             onClick={handleRefresh}
             disabled={isRefreshDisabled}
-            className={`btn-secondary rounded-lg flex items-center gap-2 ${
+            className={`btn-secondary rounded-lg flex items-center gap-2 px-2.5 sm:px-4 ${
               isRefreshDisabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
             }`}
             title={

@@ -235,10 +235,10 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
     let rangeEnd = new Date(now);
 
     const currentRangeLabel = {
-      '7d': 'Ultimos 7 dias',
-      '30d': 'Ultimos 30 dias',
-      '3m': 'Ultimos 3 meses',
-      '1y': 'Ultimo año',
+      '7d': 'Últimos 7 días',
+      '30d': 'Últimos 30 días',
+      '3m': 'Últimos 3 meses',
+      '1y': 'Último año',
       all: 'Desde inicio',
       custom: 'Personalizado',
     };
@@ -265,7 +265,7 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
       const rangeLabel =
         timeRange === 'custom'
           ? `${formatCustomLabel(customRange.from)} - ${formatCustomLabel(customRange.to)}`
-          : currentRangeLabel[timeRange] || 'Ultimos 30 dias';
+          : currentRangeLabel[timeRange] || 'Últimos 30 días';
 
       return {
         dates: [],
@@ -422,7 +422,7 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
     const rangeLabel =
       timeRange === 'custom'
         ? `${formatCustomLabel(customRange.from)} - ${formatCustomLabel(customRange.to)}`
-        : currentRangeLabel[timeRange] || 'Ultimos 30 dias';
+        : currentRangeLabel[timeRange] || 'Últimos 30 días';
 
     return { dates, values, invested, transactionMarks, performance, rangeLabel };
   }, [seriesData, seriesTransactions, timeRange, usdToEur, customRange]);
@@ -499,6 +499,9 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
         axisLabel: {
           color: '#a1a1aa',
           hideOverlap: true,
+          // Hay varios puntos por día (o por mes, en periodos largos) con la misma etiqueta:
+          // solo se rotula el primero de cada una, para que el eje no repita fechas.
+          interval: (index) => index === 0 || dates[index] !== dates[index - 1],
         },
       },
       yAxis: {
@@ -668,10 +671,10 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
               onChange={(e) => setTimeRange(e.target.value)}
               className="cursor-pointer bg-zinc-800 text-white border border-zinc-700 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              <option value="7d">Ultimos 7 dias</option>
-              <option value="30d">Ultimos 30 dias</option>
-              <option value="3m">Ultimos 3 meses</option>
-              <option value="1y">Ultimo año</option>
+              <option value="7d">Últimos 7 días</option>
+              <option value="30d">Últimos 30 días</option>
+              <option value="3m">Últimos 3 meses</option>
+              <option value="1y">Último año</option>
               <option value="all">Desde inicio</option>
               <option value="custom">Personalizado</option>
             </select>

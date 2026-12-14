@@ -107,12 +107,34 @@ describe('peticiones a Alpaca', () => {
     }
   });
 
-  test('acciones: no envía símbolos con caracteres que Alpaca rechazaría', async () => {
+  test('acciones: no envía símbolos mal formados, que harían a Alpaca rechazar la petición entera', async () => {
     fetchMock = installFetchMock([{ match: /stocks\/snapshots/, response: {} }]);
 
-    await fetchAlpacaStockPrices(['BRK.B', 'EUR/USD', '^GSPC', 'AAPL'], { now: NOW });
+    // Alpaca solo admite letras y puntos: con BRK-B, 3M, A1 o EUR/USD devuelve 400 para todos
+    await fetchAlpacaStockPrices(['BRK.B', 'EUR/USD', '^GSPC', 'BRK-B', '3M', 'A1', 'A_B', 'AAPL'], { now: NOW });
 
     expect(new URL(fetchMock.calls[0].url).searchParams.get('symbols')).toBe('BRK.B,AAPL');
+  });
+
+  test('cripto: no envía tickers con cifras u otros caracteres, que harían rechazar la petición entera', async () => {
+    fetchMock = installFetchMock([
+      { match: /crypto\/us\/snapshots/, response: { snapshots: { 'BTC/USD': { latestQuote: { bp: 100, ap: 100.02, t: ago(0) } } } } },
+    ]);
+
+    const prices = await fetchAlpacaCryptoPrices(['1INCH', 'BTC', 'USD1', 'FIGR_HELOC'], { now: NOW });
+
+    expect(new URL(fetchMock.calls[0].url).searchParams.get('symbols')).toBe('BTC/USD');
+    expect([...prices.keys()]).toEqual(['BTC']);
+  });
+
+  test('un rechazo de Alpaca incluye su motivo en el error', async () => {
+    fetchMock = installFetchMock([
+      { match: /crypto\/us\/snapshots/, status: 400, response: { message: 'invalid symbol: X/USD does not match ^[A-Z]+x?/[A-Z]+$' } },
+    ]);
+
+    await expect(fetchAlpacaCryptoPrices(['BTC'], { now: NOW })).rejects.toThrow(
+      'HTTP 400 (invalid symbol: X/USD does not match ^[A-Z]+x?/[A-Z]+$)'
+    );
   });
 
   test('acciones: lanza solo si fallan los dos feeds', async () => {

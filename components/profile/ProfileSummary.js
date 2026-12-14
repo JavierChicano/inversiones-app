@@ -20,7 +20,8 @@ function SummaryTile({ title, value, hint, icon }) {
         <div className={`text-lg font-bold leading-tight ${value >= 0 ? 'text-green-500' : 'text-red-500'}`}>
           <Amount>{formatSignedCurrency(value)}</Amount>
         </div>
-        <div className="text-xs text-zinc-500 truncate"><Amount>{hint}</Amount></div>
+        {/* Sin truncar: el desglose puede ocupar dos líneas en las tarjetas estrechas */}
+        <div className="text-xs leading-4 text-zinc-500"><Amount>{hint}</Amount></div>
       </div>
     </div>
   );

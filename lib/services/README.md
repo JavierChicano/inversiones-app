@@ -18,6 +18,7 @@ El refresco lo orquesta `assetRefresh.service.js`. El cron lo lanza cada 5 minut
 - **API:** https://data.alpaca.markets — requiere `ALPACA_API_KEY` y `ALPACA_API_SECRET` (sirve la cuenta gratuita "paper", que se abre solo con un correo).
 - **Límite:** 200 peticiones por minuto. Una petición cuenta como una sola lleve los símbolos que lleve (probado con 4.000), así que el número de activos no gasta cupo. Cada refresco hace 3 peticiones: dos de acciones y una de cripto.
 - **No cubre:** forex, índices ni bolsa europea. Un símbolo que no tiene no rompe la petición: no viene en la respuesta y pasa al respaldo.
+- **Formato de los símbolos:** Alpaca rechaza la petición entera (400) si un símbolo está mal formado: en acciones solo admite letras y puntos (`BRK.B` sí; `BRK-B`, `3M` o `A1` no) y en cripto solo letras (`1INCH` o `USD1` no). Esos tickers se filtran antes de preguntar y van directos al respaldo.
 
 **Precio de una acción** (`pickStockPrice`). El plan gratuito da dos fuentes y se combinan:
 

@@ -1,3 +1,5 @@
+Grafico comparativo de ganancias/perdidas respecto a la misma epoca del año pasado solo % y no valores absolutos para comparar evoluciones
+
 -----------------------------------------------------------
 Hacer la relase tag de Version base
 

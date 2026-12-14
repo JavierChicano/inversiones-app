@@ -19,10 +19,22 @@ export function useRefresh() {
   return context;
 }
 
+const HeaderActionSlotContext = createContext(null);
+
+/**
+ * Hueco de la cabecera del panel donde cada página pinta su acción principal (añadir
+ * transacción, añadir cambio de divisa...). Es el elemento del DOM, o null hasta que la
+ * cabecera se ha montado; lo usa `HeaderAction` para colocar ahí su botón con un portal.
+ */
+export function useHeaderActionSlot() {
+  return useContext(HeaderActionSlotContext);
+}
+
 export default function DashboardLayout({ children }) {
   const { isHydrated, token, logout } = useAuth();
   const { invalidateAllDashboardData } = useCache();
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [headerActionSlot, setHeaderActionSlot] = useState(null);
 
   // El proxy solo comprueba la cookie. Si se llega aquí sin token en el navegador (sesión
   // cerrada en otra pestaña, almacenamiento borrado, página restaurada con "Atrás" tras cerrar
@@ -47,12 +59,14 @@ export default function DashboardLayout({ children }) {
 
   return (
     <RefreshContext.Provider value={value}>
-      <div className="min-h-screen bg-background">
-        <main className="max-w-480 mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <DashboardNav />
-          {children}
-        </main>
-      </div>
+      <HeaderActionSlotContext.Provider value={headerActionSlot}>
+        <div className="min-h-screen bg-background">
+          <main className="max-w-480 mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <DashboardNav actionSlotRef={setHeaderActionSlot} />
+            {children}
+          </main>
+        </div>
+      </HeaderActionSlotContext.Provider>
     </RefreshContext.Provider>
   );
 }

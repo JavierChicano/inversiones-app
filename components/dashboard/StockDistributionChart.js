@@ -84,7 +84,7 @@ export default function StockDistributionChart({ data, exchangeRate = 1.1 }) {
         {
           type: 'text',
           left: isMobile ? 'center' : '29%',
-          top: isMobile ? '55%' : 'center',
+          top: isMobile ? '55.5%' : 'center',
           style: {
             text: hidden
               ? ''
@@ -100,9 +100,11 @@ export default function StockDistributionChart({ data, exchangeRate = 1.1 }) {
         {
           name: 'Stock Distribution',
           type: 'pie',
-          radius: isMobile ? ['40%', '65%'] : ['55%', '80%'],
-          center: isMobile ? ['50%', '60%'] : ['35%', '50%'],
-          avoidLabelOverlap: false,
+          radius: isMobile ? ['34%', '54%'] : ['55%', '80%'],
+          center: isMobile ? ['50%', '58%'] : ['35%', '50%'],
+          // En pantallas estrechas las etiquetas exteriores se salían por los lados: el anillo
+          // es algo menor y ECharts las recoloca para que quepan enteras dentro del gráfico.
+          avoidLabelOverlap: isMobile,
           itemStyle: {
             borderRadius: 10,
             borderColor: '#18181b',
@@ -138,8 +140,8 @@ export default function StockDistributionChart({ data, exchangeRate = 1.1 }) {
           },
           labelLine: {
             show: true,
-            length: 15,
-            length2: 10,
+            length: isMobile ? 8 : 15,
+            length2: isMobile ? 6 : 10,
             lineStyle: {
               color: '#52525b',
               width: 1,

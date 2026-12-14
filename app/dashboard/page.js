@@ -115,7 +115,7 @@ export default function DashboardPage() {
               Comienza agregando tu primera transacción para ver estadísticas de tu portfolio.
             </p>
             <p className="text-zinc-500 text-sm">
-              Usa el botón flotante (+) en la esquina inferior derecha para agregar una transacción.
+              Usa el botón «+» de la cabecera para agregar una transacción.
             </p>
           </div>
         </div>

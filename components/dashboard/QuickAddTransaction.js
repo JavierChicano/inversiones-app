@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { PlusIcon, CloseIcon } from '../icons';
+import { CloseIcon } from '../icons';
 import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
 import { readApiError, todayInputValue } from '@/lib/hooks/formHelpers';
 import FormError from './FormError';
+import HeaderAction from './HeaderAction';
 
 function initialForm() {
   return {
@@ -77,13 +78,7 @@ export default function QuickAddTransaction({ onTransactionAdded }) {
 
   return (
     <>
-      <button
-        onClick={openModal}
-        className="btn-primary fixed bottom-8 right-8 z-50 h-14 w-14 rounded-full p-0 shadow-lg transition-all hover:scale-110"
-        title="Agregar Transacción"
-      >
-        <PlusIcon className="w-6 h-6" />
-      </button>
+      <HeaderAction label="Transacción" title="Agregar transacción" onClick={openModal} />
 
       {isOpen && (
         <div 
