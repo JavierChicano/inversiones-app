@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useRefresh } from "@/app/dashboard/layout";
 import { usePrivacy } from "@/context/PrivacyContext";
 import BrandMark from "../BrandMark";
+import PriceFeedAlert from "./PriceFeedAlert";
 import {
   GridIcon,
   ClipboardListIcon,
@@ -30,7 +31,7 @@ export default function DashboardNav() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [cooldownRemaining, setCooldownRemaining] = useState(0);
-  const { handleRefresh: invalidateCache } = useRefresh();
+  const { handleRefresh: invalidateCache, refreshVersion } = useRefresh();
   const { hidden: privacyOn, togglePrivacy } = usePrivacy();
 
   useEffect(() => {
@@ -166,7 +167,8 @@ export default function DashboardNav() {
   return (
     <div className="mb-8">
       {/* Header con navegación */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="relative flex items-center justify-between mb-6">
+        <PriceFeedAlert refreshVersion={refreshVersion} />
         <div>
           <h1 className="flex items-center text-3xl gap-2 font-bold text-foreground mb-2">
             <BrandMark className="h-10 w-10" /> Dashboard de TrackStocks

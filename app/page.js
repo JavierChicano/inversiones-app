@@ -91,7 +91,7 @@ export default function Home() {
             className={`${CONTAINER} flex flex-col gap-2 py-8 text-xs text-zinc-600 sm:flex-row sm:items-center sm:justify-between`}
           >
             <p>© 2026 TrackStocks</p>
-            <p>Datos de mercado de Twelve Data y CoinGecko.</p>
+            <p>Datos de mercado de Alpaca, Twelve Data y CoinGecko.</p>
           </div>
         </footer>
       </HomeHero>

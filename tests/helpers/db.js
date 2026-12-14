@@ -7,6 +7,7 @@ import { generateToken } from '@/lib/auth/jwt';
 import { hashPassword } from '@/lib/auth/password';
 
 const TABLES_IN_DELETE_ORDER = [
+  'provider_status',
   'rate_limits',
   'revoked_tokens',
   'leveraged_positions',
@@ -53,6 +54,13 @@ export async function createTestUser({ email, password = 'secret123', name = 'Te
   };
 }
 
+/**
+ * Precio "antiguo" por defecto de los assets sembrados. Es anterior a cualquier `now` que usan los
+ * tests, de modo que el cron los considera pendientes de actualizar (el respaldo solo pide lo que
+ * lleva 20 minutos sin precio nuevo).
+ */
+export const SEEDED_LAST_UPDATED = new Date('2026-01-01T00:00:00Z');
+
 /** Inserta assets en la tabla maestra. */
 export async function seedAssets(list) {
   await db.insert(assets).values(
@@ -61,7 +69,7 @@ export async function seedAssets(list) {
       type: asset.type || 'STOCK',
       name: asset.name || asset.ticker,
       currentPrice: asset.currentPrice ?? 0,
-      lastUpdated: asset.lastUpdated || new Date(),
+      lastUpdated: asset.lastUpdated || SEEDED_LAST_UPDATED,
       isActive: asset.isActive ?? true,
     }))
   );

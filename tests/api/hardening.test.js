@@ -475,7 +475,9 @@ describe('refresco de precios', () => {
     expect(first.updated).toBe(8); // el cupo del plan gratuito: 8 créditos por minuto
     expect(first.failed).toBe(0);
     expect(first.deferred).toBe(3);
-    expect(first.deferredTickers).toEqual(['S09', 'S10', 'EURUSD']);
+    // El tipo de cambio va siempre el primero; después, las acciones más desactualizadas
+    expect(first.deferredTickers).toEqual(['S08', 'S09', 'S10']);
+    expect(await updatedAt('EURUSD')).toBe(T0.getTime());
     expect(await updatedAt('S01')).toBe(T0.getTime());
     expect(await updatedAt('S09')).toBeLessThan(T0.getTime());
 
@@ -491,10 +493,11 @@ describe('refresco de precios', () => {
     // Minuto siguiente: entran primero los tres que se quedaron fuera
     const second = await refreshAssetsForUsers({ userIds: [user.id], now: T1 });
     expect(second.updated).toBe(8);
+    expect(await updatedAt('S08')).toBe(T1.getTime());
     expect(await updatedAt('S09')).toBe(T1.getTime());
     expect(await updatedAt('S10')).toBe(T1.getTime());
     expect(await updatedAt('EURUSD')).toBe(T1.getTime());
-    expect(second.deferredTickers).toEqual(['S06', 'S07', 'S08']);
+    expect(second.deferredTickers).toEqual(['S05', 'S06', 'S07']);
   });
 
   test('TWELVE_DATA_CREDITS_PER_MINUTE amplía el cupo', async () => {

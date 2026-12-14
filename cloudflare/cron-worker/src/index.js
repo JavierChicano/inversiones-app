@@ -2,7 +2,7 @@ import { runTasks, tasksFor } from './schedule.js';
 
 /**
  * Worker de Cloudflare que hace de reloj de la app: su cron (wrangler.jsonc) lo despierta cada
- * 20 minutos y él llama a los endpoints `/api/cronjobs/*` de la app en Vercel.
+ * 5 minutos y él llama a los endpoints `/api/cronjobs/*` de la app en Vercel.
  *
  * Solo tiene manejador `scheduled`: no atiende peticiones HTTP ni tiene dirección pública.
  */

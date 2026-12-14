@@ -6,11 +6,11 @@ La lógica sigue en la app: el Worker solo hace la llamada HTTP con el `CRON_SEC
 
 ## Qué lanza y cuándo
 
-El Worker se despierta cada 20 minutos (hora UTC) y decide qué llamar en `src/schedule.js`:
+El Worker se despierta cada 5 minutos (hora UTC) y decide qué llamar en `src/schedule.js`:
 
 | Tarea | Endpoint | Cuándo |
 | --- | --- | --- |
-| Refresco de precios | `POST /api/cronjobs/refresh-assets` | En cada ejecución (:00, :20 y :40) |
+| Refresco de precios | `POST /api/cronjobs/refresh-assets` | En cada ejecución (:00, :05, :10...) |
 | Snapshot de cartera | `POST /api/cronjobs/snapshot` | En la de en punto, después de los precios |
 | Backup de la base de datos | `POST /api/cronjobs/backup-db` | El día 1 a las 03:00 UTC, después de las otras dos |
 
@@ -70,7 +70,7 @@ npx wrangler secret put CRON_SECRET
 ## Comprobar que funciona
 
 - **Historial**: en el panel de Cloudflare, *Workers & Pages* → `inversiones-app` → *Settings* → *Trigger Events* → *View events* (las últimas 100 ejecuciones; con un Worker recién creado pueden tardar hasta 30 minutos en aparecer). El registro detallado se conserva 7 días en la pestaña de logs.
-- **En directo**: `npx wrangler tail` muestra el registro de la siguiente ejecución (a las :00, :20 o :40).
+- **En directo**: `npx wrangler tail` muestra el registro de la siguiente ejecución (cada 5 minutos).
 - **En la app**: los precios y la gráfica de progresión vuelven a moverse con la cadencia esperada.
 
 ### Lanzar una tarea a mano
@@ -88,7 +88,7 @@ cp .dev.vars.example .dev.vars   # y poner VERCEL_URL (p. ej. la de `next dev`) 
 npx wrangler dev --test-scheduled
 
 # En otra terminal: simular una ejecución (la de en punto, con snapshot)
-curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/20+*+*+*+*&time=1796997600000"
+curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/5+*+*+*+*&time=1796997600000"
 ```
 
 `time` es el instante programado en milisegundos; sin él se usa la hora actual.
@@ -98,6 +98,7 @@ curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/20+*+*+*+*&time=17969
 | Límite | Plan gratuito | Uso de este Worker |
 | --- | --- | --- |
 | Crons por cuenta | 5 | 1 |
+| Peticiones al día | 100.000 | 288 ejecuciones del cron |
 | CPU por ejecución | 10 ms (la espera de red no cuenta) | Unos pocos ms |
 | Duración por ejecución | 15 minutos | Segundos |
 | Llamadas salientes por ejecución | 50 | 3 como mucho (más reintentos) |

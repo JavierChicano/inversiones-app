@@ -19,9 +19,10 @@ function fakeFetch(respond) {
 const ok = () => new Response('{"success":true}', { status: 200 });
 
 describe('tasksFor', () => {
-  test('a las :20 y :40 solo refresca precios', () => {
+  test('fuera de la ejecución de en punto solo refresca precios', () => {
+    expect(names(tasksFor(at('2026-12-10T14:05:00Z')))).toEqual(['refresh-assets']);
     expect(names(tasksFor(at('2026-12-10T14:20:00Z')))).toEqual(['refresh-assets']);
-    expect(names(tasksFor(at('2026-12-10T14:40:00Z')))).toEqual(['refresh-assets']);
+    expect(names(tasksFor(at('2026-12-10T14:55:00Z')))).toEqual(['refresh-assets']);
   });
 
   test('a en punto refresca precios y después guarda el snapshot', () => {
@@ -40,10 +41,10 @@ describe('tasksFor', () => {
 
   test('una ejecución que llega con retraso sigue contando para su tramo', () => {
     expect(names(tasksFor(at('2026-12-10T14:03:27Z')))).toEqual(['refresh-assets', 'snapshot']);
-    expect(names(tasksFor(at('2026-12-10T14:23:27Z')))).toEqual(['refresh-assets']);
+    expect(names(tasksFor(at('2026-12-10T14:08:27Z')))).toEqual(['refresh-assets']);
   });
 
-  test('en un día salen 72 refrescos y 24 snapshots; en un mes, un backup', () => {
+  test('en un día salen 288 refrescos y 24 snapshots; en un mes, un backup', () => {
     const counts = { 'refresh-assets': 0, snapshot: 0, 'backup-db': 0 };
     const start = at('2027-03-01T00:00:00Z');
     const runsPerDay = (24 * 60) / CRON_INTERVAL_MINUTES;
@@ -52,7 +53,7 @@ describe('tasksFor', () => {
       for (const name of names(tasksFor(start + i * CRON_INTERVAL_MINUTES * 60_000))) counts[name] += 1;
     }
 
-    expect(counts).toEqual({ 'refresh-assets': 72 * 31, snapshot: 24 * 31, 'backup-db': 1 });
+    expect(counts).toEqual({ 'refresh-assets': 288 * 31, snapshot: 24 * 31, 'backup-db': 1 });
   });
 });
 
@@ -180,7 +181,7 @@ describe('worker.scheduled', () => {
     globalThis.fetch = impl;
     console.log = () => {};
     try {
-      const run = worker.scheduled({ cron: '*/20 * * * *', scheduledTime }, ENV, {
+      const run = worker.scheduled({ cron: '*/5 * * * *', scheduledTime }, ENV, {
         waitUntil: (promise) => pending.push(promise.catch(() => 'rechazada')),
       });
       return { calls, pending, error: await run.then(() => null, (error) => error) };

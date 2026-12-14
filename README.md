@@ -7,9 +7,9 @@ Aplicación Next.js (App Router) para registrar operaciones de acciones y cripto
 - **Next.js 16** + React 19, Tailwind CSS 4, ECharts (build reducido en `lib/charts/echarts.js`).
 - **Turso / libsql** con **Drizzle ORM**. Esquema en `lib/db/schema.js`, migraciones SQL en `drizzle/`.
 - Autenticación propia con JWT (cookie `auth_token` para el proxy de `/dashboard`, cabecera `Authorization: Bearer` para la API) y contraseñas con scrypt.
-- Precios externos: Twelve Data (acciones y forex) y CoinGecko (cripto).
+- Precios externos: Alpaca (acciones y cripto) y Twelve Data (tipo de cambio EUR/USD). Si Alpaca falla o no cubre un activo, hacen de respaldo Twelve Data (acciones) y CoinGecko (cripto); cuando el fallo se repite, la cabecera del panel avisa con "Usando el sistema de respaldo". Detalle en `lib/services/README.md`.
 - Horarios y festivos de mercado (reloj de la página de inicio y barra de navegación): calculados por reglas para cualquier año en `lib/utils/marketHolidays.js`; para Londres y Tokio se leen además las listas oficiales (GOV.UK y Oficina del Gabinete de Japón) vía `/api/markets/holidays`, que recogen los festivos extraordinarios.
-- Cron jobs: un Worker de Cloudflare (`cloudflare/cron-worker`) llama a su hora a los endpoints de `/api/cronjobs/*` en Vercel (refresco de precios cada 20 minutos, snapshot cada hora, backup mensual a Cloudflare R2). En GitHub Actions quedan la CI (lint y tests en cada push) y dos workflows manuales: lanzar un backup y restaurar uno.
+- Cron jobs: un Worker de Cloudflare (`cloudflare/cron-worker`) llama a su hora a los endpoints de `/api/cronjobs/*` en Vercel (refresco de precios cada 5 minutos, snapshot cada hora, backup mensual a Cloudflare R2). En GitHub Actions quedan la CI (lint y tests en cada push) y dos workflows manuales: lanzar un backup y restaurar uno.
 
 ## Puesta en marcha
 
@@ -25,10 +25,11 @@ Variables de entorno:
 | --- | --- |
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Base de datos (en local puede usarse `file:local.db` sin token) |
 | `JWT_SECRET` | Firma de los tokens de sesión (obligatoria en producción) |
-| `TWELVE_DATA_API_KEY` | Precios de acciones y forex |
+| `ALPACA_API_KEY`, `ALPACA_API_SECRET` | Precios de acciones y cripto (cuenta gratuita "paper" de Alpaca). Sin ellas los precios salen del respaldo y el panel lo avisa |
+| `TWELVE_DATA_API_KEY` | Tipo de cambio EUR/USD y respaldo de acciones |
 | `TWELVE_DATA_CREDITS_PER_MINUTE` | Opcional. Créditos por minuto del plan de Twelve Data (por defecto 8, el plan gratuito) |
 | `REGISTRATION_DISABLED` | Opcional. Con `true` no se admiten cuentas nuevas |
-| `COINGECKO_API_URL` | Opcional, por defecto la API pública de CoinGecko |
+| `COINGECKO_API_URL` | Opcional, por defecto la API pública de CoinGecko (respaldo de cripto y nombre al dar de alta una) |
 | `CRON_SECRET` | Autoriza las llamadas de los cron jobs (el mismo valor va como secreto en el Worker de Cloudflare y en GitHub) |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Backups en Cloudflare R2 (ver `scripts/db/README.md`) |
 

@@ -11,10 +11,11 @@
   "workers_dev": false,
   "preview_urls": false,
 
-  // Cada 20 minutos, en UTC. Qué se llama en cada ejecución lo decide src/schedule.js.
+  // Cada 5 minutos, en UTC. Qué se llama en cada ejecución lo decide src/schedule.js
+  // (CRON_INTERVAL_MINUTES debe coincidir con este intervalo).
   // Un solo cron: el plan gratuito permite 5 por cuenta.
   "triggers": {
-    "crons": ["*/20 * * * *"]
+    "crons": ["*/5 * * * *"]
   },
 
   // Registro de cada ejecución en el panel de Cloudflare (se conserva 7 días)

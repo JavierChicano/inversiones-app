@@ -41,7 +41,8 @@ Todas las rutas (salvo auth, cron y `/api/markets/holidays`) exigen `Authorizati
 | --- | --- | --- |
 | `GET` | `/api/assets` | Catálogo de assets conocidos. |
 | `GET` | `/api/assets/[ticker]` | Datos actuales de un asset (usado por el modal de venta para precargar el precio). |
-| `POST` | `/api/assets/refresh-user` | Refresca los precios de los activos del usuario, incluida su watchlist (botón "Actualizar"). Cupo: 3 por minuto. Los activos de Twelve Data que no caben en el cupo del minuto vuelven como `deferred`/`deferredTickers`. |
+| `POST` | `/api/assets/refresh-user` | Refresca los precios de los activos del usuario, incluida su watchlist (botón "Actualizar"). Omite los assets inactivos (posiciones ya cerradas), salvo que estén en su watchlist o en una posición apalancada abierta. Cupo: 3 por minuto. Acciones y cripto se piden a Alpaca y el tipo de cambio a Twelve Data; lo que Alpaca no devuelva pasa al respaldo (Twelve Data y CoinGecko), y lo que no quepa en el cupo por minuto de Twelve Data vuelve como `deferred`/`deferredTickers`. |
+| `GET` | `/api/system/status` | Estado del suministro de precios: `{ priceFeed: { usingFallback, provider, since, reason, consecutiveFailures, lastSuccessAt } }`. `usingFallback` es `true` cuando Alpaca lleva al menos 3 refrescos seguidos fallando y 10 minutos desde el primero; `since` y `reason` dicen desde cuándo y por qué. Lo consulta la cabecera del panel para mostrar "Usando el sistema de respaldo". |
 
 ## Divisas
 
@@ -91,6 +92,6 @@ Los lanza a su hora (UTC) el Worker de Cloudflare de `cloudflare/cron-worker`; e
 
 | Método | Ruta | Programación | Descripción |
 | --- | --- | --- | --- |
-| `POST` | `/api/cronjobs/refresh-assets` | cada 20 min | Refresca precios de todos los usuarios (acciones solo con mercado abierto, assets inactivos omitidos; incluye posiciones al contado, apalancadas y watchlists). Los activos de Twelve Data se piden por antigüedad hasta agotar el cupo por minuto; el resto queda `deferred` para la siguiente ejecución. `502` si no se consigue ni un precio. Con un JWT de usuario refresca solo ese usuario. |
+| `POST` | `/api/cronjobs/refresh-assets` | cada 5 min | Refresca el precio de todos los assets, activos o no y a cualquier hora: acciones y cripto en Alpaca (con el mercado cerrado guarda el cierre oficial) y EUR/USD en Twelve Data. Lo que Alpaca no devuelva, porque ha fallado o porque no lo cubre, pasa al respaldo (Twelve Data para acciones e índices, CoinGecko para cripto), que solo pide los assets activos, las acciones con el mercado abierto y lo que lleve 20 minutos sin actualizarse; lo que no quepa en el cupo por minuto de Twelve Data queda `deferred` para la siguiente ejecución. La respuesta incluye `primary` (precios obtenidos de Alpaca) y `primaryError` (motivo, si ha fallado). `502` si no se consigue ni un precio. Con un JWT de usuario refresca solo ese usuario. |
 | `POST` | `/api/cronjobs/snapshot` | cada hora | Activa/desactiva assets (según las posiciones abiertas de cada usuario) y guarda un snapshot de cartera por usuario. `500` si no se pueden guardar los snapshots. |
 | `POST` | `/api/cronjobs/backup-db` | día 1 de cada mes, 03:00 UTC | Dump SQL completo subido a Cloudflare R2. |

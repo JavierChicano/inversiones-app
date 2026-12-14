@@ -1,7 +1,7 @@
 /**
  * Qué tareas tocan en cada ejecución del Worker y cómo se lanzan.
  *
- * El Worker tiene un único cron (cada 20 minutos, ver wrangler.jsonc). En cada ejecución decide
+ * El Worker tiene un único cron (cada 5 minutos, ver wrangler.jsonc). En cada ejecución decide
  * aquí, por la hora UTC programada, qué endpoints de la app llama y en qué orden:
  *  - siempre, el refresco de precios;
  *  - en la primera ejecución de cada hora, además, el snapshot (después de los precios, para que
@@ -13,11 +13,11 @@
  */
 
 /** Minutos entre ejecuciones del cron; debe coincidir con wrangler.jsonc */
-export const CRON_INTERVAL_MINUTES = 20;
+export const CRON_INTERVAL_MINUTES = 5;
 
 /**
  * `retries`: reintentos ante un fallo pasajero (red, tiempo agotado o error 5xx). El refresco no
- * reintenta: vuelve a ejecutarse a los 20 minutos y cada llamada gasta cupo de los proveedores.
+ * reintenta: vuelve a ejecutarse a los 5 minutos y cada llamada gasta cupo de los proveedores.
  */
 export const TASKS = {
   refreshAssets: { name: 'refresh-assets', path: '/api/cronjobs/refresh-assets', retries: 0 },
