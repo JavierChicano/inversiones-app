@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { CloseIcon } from '@/components/icons';
 import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
 import Amount from '@/components/Amount';
-import { formatPrice, formatSignedPercent, formatUsd, toDateTimeLocalValue } from '@/lib/utils/formatters';
+import { formatNumber, formatPercent, formatPrice, formatSignedCurrency, formatSignedPercent, formatUsd, toDateTimeLocalValue } from '@/lib/utils/formatters';
 import { CLOSE_REASONS, CLOSE_REASON_LABELS, DIRECTION_LABELS, LIQUIDATION_LEVEL, settleLeveragedPosition } from '@/lib/utils/leverage';
 
 const INPUT_CLASS =
@@ -91,13 +91,13 @@ export default function CloseLeveragedPositionModal({ isOpen, onClose, onSubmit,
   if (!isOpen || !position) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" {...backdropProps}>
+    <div className="fixed inset-0 m-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" {...backdropProps}>
       <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl">
         <div className="flex items-center justify-between border-b border-zinc-800 px-6 py-4">
           <div>
             <h3 className="text-lg font-semibold text-white">Cerrar posición</h3>
             <p className="text-sm text-zinc-400">
-              {position.assetTicker} · {DIRECTION_LABELS[position.direction] || position.direction} x{position.leverage} · entrada{' '}
+              {position.assetTicker} · {DIRECTION_LABELS[position.direction] || position.direction} x{formatNumber(position.leverage)} · entrada{' '}
               {formatPrice(position.entryPrice)}
             </p>
           </div>
@@ -158,7 +158,7 @@ export default function CloseLeveragedPositionModal({ isOpen, onClose, onSubmit,
 
           {isLiquidation && (
             <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-              Liquidación / margin call: la pérdida bruta se fija automáticamente en el {LIQUIDATION_LEVEL * 100} % de la garantía (
+              Liquidación / margin call: la pérdida bruta se fija automáticamente en el {formatPercent(LIQUIDATION_LEVEL * 100, 0)} de la garantía (
               <Amount>{formatUsd(LIQUIDATION_LEVEL * position.margin)}</Amount>) más las comisiones acumuladas hasta la fecha.
             </p>
           )}
@@ -183,13 +183,13 @@ export default function CloseLeveragedPositionModal({ isOpen, onClose, onSubmit,
                 <div>
                   <p className="text-xs text-zinc-500">P&amp;L bruto</p>
                   <p className={`mt-1 font-semibold ${pnlClass(preview.grossPnl)}`}>
-                    <Amount>{formatUsd(preview.grossPnl)}</Amount>
+                    <Amount>{formatSignedCurrency(preview.grossPnl, 'USD')}</Amount>
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-zinc-500">P&amp;L neto</p>
                   <p className={`mt-1 font-semibold ${pnlClass(preview.netPnl)}`}>
-                    <Amount>{formatUsd(preview.netPnl)}</Amount>
+                    <Amount>{formatSignedCurrency(preview.netPnl, 'USD')}</Amount>
                   </p>
                   <p className={`text-[11px] ${pnlClass(preview.roi)}`}>ROI {formatSignedPercent(preview.roi)}</p>
                 </div>

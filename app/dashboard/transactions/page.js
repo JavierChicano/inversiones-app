@@ -149,7 +149,7 @@ export default function TransactionsPage() {
                 )}
                 <button
                   onClick={() => setShowFilters(!showFilters)}
-                  className="btn-secondary rounded-lg px-3 py-1.5 text-sm flex items-center gap-2"
+                  className="btn-secondary px-3 py-1.5 text-sm flex items-center gap-2"
                 >
                   {showFilters ? (
                     <>

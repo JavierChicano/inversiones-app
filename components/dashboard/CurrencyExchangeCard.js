@@ -1,7 +1,7 @@
 'use client';
 
 import Amount from '../Amount';
-import { formatCurrency } from '@/lib/utils/formatters';
+import { formatCurrency, formatRate } from '@/lib/utils/formatters';
 
 export default function CurrencyExchangeCard({ rate, portfolioUSD, portfolioEUR }) {
 
@@ -17,12 +17,12 @@ export default function CurrencyExchangeCard({ rate, portfolioUSD, portfolioEUR 
             </div>
             <div>
               <p className="text-zinc-400 text-sm">EUR/USD</p>
-              <p className="text-white text-xl font-bold">{rate.toFixed(4)}</p>
+              <p className="text-white text-xl font-bold">{formatRate(rate)}</p>
             </div>
           </div>
           <div className="text-right">
             <p className="text-zinc-400 text-sm">1 EUR =</p>
-            <p className="text-green-500 text-lg font-semibold">{rate.toFixed(4)} USD</p>
+            <p className="text-green-500 text-lg font-semibold">{formatRate(rate)} USD</p>
           </div>
         </div>
 

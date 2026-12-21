@@ -107,7 +107,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      className="fixed inset-0 m-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
       {...backdropProps}
     >
       <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 w-full max-w-md relative">
@@ -163,10 +163,10 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
           />
 
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={handleClose} className="btn-secondary rounded-lg">
+            <button type="button" onClick={handleClose} className="btn-secondary">
               Cancelar
             </button>
-            <button type="submit" disabled={isSubmitting} className="btn-primary rounded-lg">
+            <button type="submit" disabled={isSubmitting} className="btn-primary">
               {isSubmitting ? 'Actualizando...' : 'Actualizar contraseña'}
             </button>
           </div>

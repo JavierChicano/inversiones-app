@@ -5,6 +5,7 @@ import { useRefresh } from '@/app/dashboard/layout';
 import { useAuth } from '@/context/AuthContext';
 import { useCache } from '@/context/CacheContext';
 import StatsCard from '@/components/dashboard/StatsCard';
+import HeaderAction from '@/components/dashboard/HeaderAction';
 import Amount from '@/components/Amount';
 import AddStakingPositionModal from '@/components/dashboard/AddStakingPositionModal';
 import StakingPositionsTable from '@/components/dashboard/StakingPositionsTable';
@@ -14,9 +15,8 @@ import {
   CoinStackIcon,
   LockIcon,
   PercentIcon,
-  PlusIcon,
 } from '@/components/icons';
-import { formatCoin, formatUsd } from '@/lib/utils/formatters';
+import { formatPercent, formatQuantity, formatUsd } from '@/lib/utils/formatters';
 
 export default function StakingHubPage() {
   const { token } = useAuth();
@@ -146,7 +146,7 @@ export default function StakingHubPage() {
     if (!items.length) return 'Sin posiciones de cripto';
     return items
       .slice(0, 4)
-      .map((item) => `${item.ticker}: ${formatCoin(item.quantity)}`)
+      .map((item) => `${item.ticker}: ${formatQuantity(item.quantity)}`)
       .join(' | ');
   }, [data.summary.ownedByTicker]);
 
@@ -155,7 +155,7 @@ export default function StakingHubPage() {
     if (!items.length) return 'Sin staking activo';
     return items
       .slice(0, 4)
-      .map((item) => `${item.ticker}: ${formatCoin(item.amountStaked)}`)
+      .map((item) => `${item.ticker}: ${formatQuantity(item.amountStaked)}`)
       .join(' | ');
   }, [data.summary.stakedByTicker]);
 
@@ -179,24 +179,8 @@ export default function StakingHubPage() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-cyan-900/60 bg-linear-to-r from-zinc-900 via-zinc-900 to-cyan-950/40 p-6">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h2 className="text-2xl font-bold text-white">Staking Hub</h2>
-            <p className="mt-1 text-sm text-zinc-400">
-              Monitoriza tus posiciones bloqueadas y estima ganancias en token y USD.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsModalOpen(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-cyan-400/30 bg-cyan-500/20 px-4 py-2 text-sm font-semibold text-cyan-100 transition-colors hover:bg-cyan-500/30"
-          >
-            <PlusIcon className="h-4 w-4" />
-            Nueva posición
-          </button>
-        </div>
-      </div>
+      {/* Sin cabecera propia: el título lo da la pestaña y la acción principal va en la cabecera del panel */}
+      <HeaderAction label="Nueva posición" title="Nueva posición en staking" onClick={() => setIsModalOpen(true)} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <StatsCard
@@ -217,7 +201,7 @@ export default function StakingHubPage() {
         />
         <StatsCard
           title="% de cripto en staking"
-          value={`${Number(data.summary.stakedPercentage || 0).toFixed(2)}%`}
+          value={formatPercent(data.summary.stakedPercentage)}
           subValue={
             <>
               Proyección anual: <Amount>{formatUsd(totals.annualUsd)}</Amount>

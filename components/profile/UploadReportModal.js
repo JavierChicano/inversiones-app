@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
 import { CloseIcon } from '@/components/icons';
-import { formatReportPeriod } from '@/lib/utils/formatters';
+import { formatNumber, formatReportPeriod } from '@/lib/utils/formatters';
 import { MAX_REPORT_BYTES, MAX_REPORT_TITLE_LENGTH, MAX_REPORT_NOTES_LENGTH } from '@/lib/utils/reports';
 
 function toMonthKey(date) {
@@ -20,9 +20,9 @@ function defaultPeriod() {
 
 function formatBytes(bytes) {
   if (!bytes) return '—';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024) return `${formatNumber(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${formatNumber(bytes / 1024, { maximumFractionDigits: 0 })} KB`;
+  return `${formatNumber(bytes / (1024 * 1024), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MB`;
 }
 
 const INPUT_CLASS =
@@ -123,7 +123,7 @@ export default function UploadReportModal({ isOpen, onClose, onUploaded }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      className="fixed inset-0 m-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
       {...backdropProps}
     >
       <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 w-full max-w-md relative">
@@ -217,10 +217,10 @@ export default function UploadReportModal({ isOpen, onClose, onUploaded }) {
           </p>
 
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={handleClose} className="btn-secondary rounded-lg">
+            <button type="button" onClick={handleClose} className="btn-secondary">
               Cancelar
             </button>
-            <button type="submit" disabled={isUploading || !file} className="btn-primary rounded-lg">
+            <button type="submit" disabled={isUploading || !file} className="btn-primary">
               {isUploading ? 'Subiendo...' : 'Subir informe'}
             </button>
           </div>

@@ -26,7 +26,7 @@ describe('POST /api/auth/register', () => {
 
     expect(status).toBe(201);
     expect(json.success).toBe(true);
-    expect(json.user).toMatchObject({ email: 'nuevo@test.com', name: 'Nuevo', currencyPreference: 'USD' });
+    expect(json.user).toMatchObject({ email: 'nuevo@test.com', name: 'Nuevo', currencyPreference: 'EUR' });
     expect(json.user.password).toBeUndefined();
     expect(verifyToken(json.token).userId).toBe(json.user.id);
     expect(response.headers.get('set-cookie')).toContain(`auth_token=${json.token}`);

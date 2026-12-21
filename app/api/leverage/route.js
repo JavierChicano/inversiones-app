@@ -10,6 +10,9 @@ import {
   enrichLeveragedPositions,
   summarizeLeveragedPositions,
 } from '@/lib/utils/leverage';
+import { DEFAULT_EUR_USD_RATE } from '@/lib/utils/currencyExchangeMetrics';
+
+const FX_TICKER = 'EURUSD';
 
 /**
  * GET /api/leverage — resumen, posiciones abiertas (valoradas a precio actual) e historial de cerradas
@@ -20,16 +23,21 @@ export async function GET(request) {
     if (auth.error) return auth.error;
 
     const positions = await findLeveragedPositionsByUser(auth.userId);
-    const assetRows = await findAssetsByTickers(positions.map((position) => position.assetTicker));
+    const assetRows = await findAssetsByTickers([...new Set(positions.map((position) => position.assetTicker)), FX_TICKER]);
     const assetMap = new Map(assetRows.map((asset) => [asset.ticker, asset]));
 
     const { openPositions, closedPositions } = enrichLeveragedPositions(positions, assetMap);
     const summary = summarizeLeveragedPositions(openPositions, closedPositions);
 
+    // Todo va en USD; la página enseña los importes en EUR con este tipo (mismo que /api/dashboard/stats)
+    const fxPrice = Number(assetMap.get(FX_TICKER)?.currentPrice) || 0;
+    const eurUsd = fxPrice > 0 ? fxPrice : DEFAULT_EUR_USD_RATE;
+
     return NextResponse.json({
       summary,
       openPositions,
       closedPositions,
+      exchangeRate: { eurUsd },
       config: { liquidationLevel: LIQUIDATION_LEVEL },
     });
   } catch (error) {

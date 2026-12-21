@@ -8,9 +8,10 @@ import QuickAddCurrencyExchange from "@/components/dashboard/QuickAddCurrencyExc
 import EditCurrencyExchangeModal from "@/components/dashboard/EditCurrencyExchangeModal";
 import StatsCard from "@/components/dashboard/StatsCard";
 import Amount from "@/components/Amount";
-import { RefreshIcon, CurrencyIcon, TrendingUpIcon, TrendingDownIcon, ChartIcon } from "@/components/icons";
+import { CurrencyIcon, TrendingUpIcon, TrendingDownIcon, ChartIcon } from "@/components/icons";
 import { calculateCurrencyExchangeMetrics } from "@/lib/utils/currencyExchangeMetrics";
 import { readApiError } from "@/lib/hooks/formHelpers";
+import { formatCurrency, formatPercent, formatRate, formatSignedCurrency } from "@/lib/utils/formatters";
 
 export default function DivisasPage() {
   const { token } = useAuth();
@@ -117,26 +118,8 @@ export default function DivisasPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-white">
-            Gestión de Divisas
-          </h1>
-          <p className="text-zinc-400 mt-1">
-            Controla tus cambios de EUR-USD y analiza tu rendimiento
-          </p>
-        </div>
-        <div className="flex gap-3">
-          <button
-            onClick={() => fetchExchanges(true)}
-            className="btn-secondary rounded-lg flex items-center gap-2"
-          >
-            <RefreshIcon className="w-5 h-5" />
-            Actualizar
-          </button>
-        </div>
-      </div>
+      {/* Sin cabecera propia: el título lo da la pestaña y «Actualizar» (el de la cabecera del
+          panel) recarga también los cambios */}
 
       {/* Stats Cards */}
       {summary && currentRates && exchangeMetrics && (() => {
@@ -151,8 +134,8 @@ export default function DivisasPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
               <StatsCard
                 title="NETO"
-                value={`${exchangeMetrics.summary.totalNetEur >= 0 ? '+' : ''}${exchangeMetrics.summary.totalNetEur.toFixed(2)} €`}
-                subValue={`Abierto: ${exchangeMetrics.summary.openUnrealizedEur >= 0 ? '+' : ''}${exchangeMetrics.summary.openUnrealizedEur.toFixed(2)} € · Realizado: ${exchangeMetrics.summary.realizedNetEur >= 0 ? '+' : ''}${exchangeMetrics.summary.realizedNetEur.toFixed(2)} €`}
+                value={formatSignedCurrency(exchangeMetrics.summary.totalNetEur)}
+                subValue={`Abierto: ${formatSignedCurrency(exchangeMetrics.summary.openUnrealizedEur)} · Realizado: ${formatSignedCurrency(exchangeMetrics.summary.realizedNetEur)}`}
                 sensitive
                 icon={<CurrencyIcon className="w-5 h-5" />}
                 color={exchangeMetrics.summary.totalNetEur >= 0 ? "green" : "red"}
@@ -167,8 +150,8 @@ export default function DivisasPage() {
               />
               <StatsCard
                 title="Tipo Actual EUR/USD"
-                value={currentRates.eurToUsd.toFixed(4)}
-                subValue={`USD/EUR: ${currentRates.usdToEur.toFixed(4)}`}
+                value={formatRate(currentRates.eurToUsd)}
+                subValue={`USD/EUR: ${formatRate(currentRates.usdToEur)}`}
                 icon={<CurrencyIcon className="w-5 h-5" />}
                 color="blue"
               />
@@ -179,13 +162,13 @@ export default function DivisasPage() {
                   <div>
                     <div className="text-zinc-400 text-sm font-medium mb-2">📥 Invertido</div>
                     <div className="text-2xl lg:text-3xl font-bold text-blue-400">
-                      <Amount>{exchangeMetrics.summary.investedEur.toFixed(2)} €</Amount>
+                      <Amount>{formatCurrency(exchangeMetrics.summary.investedEur)}</Amount>
                     </div>
                   </div>
                   <div>
                     <div className="text-zinc-400 text-sm font-medium mb-2">📤 Recuperado</div>
                     <div className="text-2xl lg:text-3xl font-bold text-orange-400">
-                      <Amount>{exchangeMetrics.summary.recoveredEur.toFixed(2)} €</Amount>
+                      <Amount>{formatCurrency(exchangeMetrics.summary.recoveredEur)}</Amount>
                     </div>
                   </div>
                 </div>
@@ -193,7 +176,7 @@ export default function DivisasPage() {
                 <div className="mt-5 space-y-2">
                   <div className="flex items-center justify-between text-xs text-zinc-500">
                     <span>Recuperación del capital</span>
-                    <span>{exchangeMetrics.summary.recoveryRate.toFixed(2)}%</span>
+                    <span>{formatPercent(exchangeMetrics.summary.recoveryRate)}</span>
                   </div>
                   <div className="h-2 rounded-full bg-zinc-800 overflow-hidden">
                     <div
@@ -202,8 +185,8 @@ export default function DivisasPage() {
                     />
                   </div>
                   <div className="flex items-center justify-between text-xs text-zinc-500">
-                    <span>Pendiente: <Amount>{pendingEur.toFixed(2)} €</Amount></span>
-                    <span>Posición abierta: <Amount>{exchangeMetrics.summary.openCostEur.toFixed(2)} €</Amount></span>
+                    <span>Pendiente: <Amount>{formatCurrency(pendingEur)}</Amount></span>
+                    <span>Posición abierta: <Amount>{formatCurrency(exchangeMetrics.summary.openCostEur)}</Amount></span>
                   </div>
                 </div>
               </div>
@@ -212,7 +195,7 @@ export default function DivisasPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               <StatsCard
                 title="Realizado acumulado"
-                value={<Amount>{`${exchangeMetrics.summary.realizedNetEur >= 0 ? '+' : ''}${exchangeMetrics.summary.realizedNetEur.toFixed(2)} €`}</Amount>}
+                value={<Amount>{formatSignedCurrency(exchangeMetrics.summary.realizedNetEur)}</Amount>}
                 subValue="Resultado cerrado por cierres USD→EUR"
                 icon={<TrendingUpIcon className="w-5 h-5" />}
                 color={exchangeMetrics.summary.realizedNetEur >= 0 ? "green" : "red"}
@@ -220,15 +203,15 @@ export default function DivisasPage() {
               />
               <StatsCard
                 title="Posición abierta"
-                value={`${exchangeMetrics.summary.openCurrentValueEur.toFixed(2)} €`}
-                subValue={`Coste: ${exchangeMetrics.summary.openCostEur.toFixed(2)} €`}
+                value={formatCurrency(exchangeMetrics.summary.openCurrentValueEur)}
+                subValue={`Coste: ${formatCurrency(exchangeMetrics.summary.openCostEur)}`}
                 sensitive
                 icon={<ChartIcon className="w-5 h-5" />}
                 color="blue"
               />
               <StatsCard
                 title="Progreso del ciclo"
-                value={`${exchangeMetrics.summary.recoveryRate.toFixed(2)}%`}
+                value={formatPercent(exchangeMetrics.summary.recoveryRate)}
                 subValue="Capital ya vuelto a EUR frente a lo invertido"
                 icon={<TrendingDownIcon className="w-5 h-5" />}
                 color={exchangeMetrics.summary.recoveryRate >= 100 ? "green" : "orange"}

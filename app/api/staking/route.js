@@ -14,6 +14,7 @@ import {
   getStakingSummary,
 } from '@/lib/utils/staking.utils';
 import { buildHoldings } from '@/lib/utils/portfolio';
+import { formatQuantity } from '@/lib/utils/formatters';
 import { jsonError, readJsonBody, validationError } from '@/lib/api/http';
 import { validateNewStakingPosition } from '@/lib/validation/staking';
 
@@ -175,7 +176,7 @@ export async function POST(request) {
     }
 
     if (amountStaked > availableAmount) {
-      return jsonError(`No puedes stakear más de ${availableAmount.toFixed(6)} ${assetTicker}`, 400);
+      return jsonError(`No puedes stakear más de ${formatQuantity(availableAmount, { minimumFractionDigits: 0 })} ${assetTicker}`, 400);
     }
 
     const result = await createStakingPosition({

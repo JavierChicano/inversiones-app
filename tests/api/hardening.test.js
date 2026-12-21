@@ -344,7 +344,7 @@ describe('staking coherente', () => {
 
     const tooMuch = await call(createPosition, '/api/staking', { method: 'POST', headers: authHeaders, body: stakeBody({ amountStaked: 6 }) });
     expect(tooMuch.status).toBe(400);
-    expect(tooMuch.json.error).toMatch(/No puedes stakear más de 4\.0+ ETH/);
+    expect(tooMuch.json.error).toBe('No puedes stakear más de 4 ETH');
 
     expect((await call(createPosition, '/api/staking', { method: 'POST', headers: authHeaders, body: stakeBody({ amountStaked: 4 }) })).status).toBe(201);
 

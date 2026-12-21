@@ -1,10 +1,11 @@
 'use client';
 
 import Amount from '../Amount';
-import { formatUsd } from '@/lib/utils/formatters';
+import { formatPercent, formatQuantity, formatSignedQuantity, formatUsd } from '@/lib/utils/formatters';
 
-function formatCoin(value, ticker) {
-  return `${(Number(value) || 0).toFixed(6)} ${ticker}`;
+/** Cantidad de tokens con todos sus decimales, seguida del ticker (ej: "20,50 SOL") */
+function formatTokens(value, ticker) {
+  return `${formatQuantity(value)} ${ticker}`;
 }
 
 function getEventLabel(eventType) {
@@ -78,31 +79,31 @@ export default function StakingHistoryTable({ history = [] }) {
               </td>
               <td className="px-4 py-4 font-semibold text-white">{event.assetTicker}</td>
               <td className="px-4 py-4 text-right text-zinc-300">
-                <Amount>{formatCoin(event.principalBefore, event.assetTicker)}</Amount>
+                <Amount>{formatTokens(event.principalBefore, event.assetTicker)}</Amount>
               </td>
               <td className="px-4 py-4 text-right font-semibold text-zinc-100">
                 <Amount>
-                  {Number(event.principalDelta || event.principalAmount || 0) >= 0 ? '+' : ''}
-                  {formatCoin(event.principalDelta || event.principalAmount || 0, event.assetTicker)}
+                  {/* Aporte (+) o retirada (−): el signo indica el sentido del movimiento */}
+                  {formatSignedQuantity(event.principalDelta || event.principalAmount || 0)} {event.assetTicker}
                 </Amount>
               </td>
               <td className="px-4 py-4 text-right text-zinc-300">
-                <Amount>{formatCoin(event.principalAfter, event.assetTicker)}</Amount>
+                <Amount>{formatTokens(event.principalAfter, event.assetTicker)}</Amount>
               </td>
               <td className="px-4 py-4 text-right text-emerald-300">
-                <Amount>{formatCoin(event.rewardAccrued || event.rewardAmount, event.assetTicker)}</Amount>
+                <Amount>{formatTokens(event.rewardAccrued || event.rewardAmount, event.assetTicker)}</Amount>
                 <div className="text-xs text-zinc-500">
                   <Amount>{formatUsd((event.rewardAccrued || event.rewardAmount || 0) * (event.currentPrice || 0))}</Amount>
                 </div>
               </td>
               <td className="px-4 py-4 text-right text-cyan-300">
-                <Amount>{formatCoin(event.rewardClaimed || 0, event.assetTicker)}</Amount>
+                <Amount>{formatTokens(event.rewardClaimed || 0, event.assetTicker)}</Amount>
                 <div className="text-xs text-zinc-500">
                   <Amount>{formatUsd((event.rewardClaimed || 0) * (event.currentPrice || 0))}</Amount>
                 </div>
               </td>
               <td className="px-4 py-4 text-right text-zinc-300">
-                {Number(event.realizedApy || 0).toFixed(2)}%
+                {formatPercent(event.realizedApy)}
               </td>
               <td className="px-4 py-4 text-right text-zinc-400">{event.stakedDays || 0}</td>
             </tr>

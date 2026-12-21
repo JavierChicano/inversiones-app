@@ -54,6 +54,15 @@
       transform: translateY(14px);
     }
   }
+
+  /* Fondo del diálogo de acceso */
+  --animate-fade-in: fade-in 0.3s ease-out both;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
 }
 
 body {
@@ -111,12 +120,22 @@ body {
 }
 
 @layer components {
+  /* Botones con el acento de la hora (`--sky`), como los de la página de inicio y el acceso: el
+     principal, relleno; el secundario, una píldora con borde como las de la barra de navegación.
+     Fuera de un contenedor que fije `--sky` toman el cian del mediodía. */
   .btn-primary {
-    @apply inline-flex items-center justify-center rounded-xl border border-cyan-300/25 bg-cyan-300/15 px-4 py-2 text-sm font-semibold text-cyan-100 transition-colors hover:bg-cyan-300/20 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center rounded-full border border-transparent bg-(--sky) px-4 py-2 text-sm font-semibold text-zinc-950 transition-[filter,transform] duration-200 outline-none hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 disabled:hover:brightness-100;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-semibold text-zinc-200 transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center rounded-full border border-zinc-700/80 bg-transparent px-4 py-2 text-sm font-semibold text-zinc-100 transition-colors outline-none hover:border-zinc-500 hover:bg-white/5 focus-visible:ring-1 focus-visible:ring-zinc-400 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  /* Seleccionado o activado (pestaña actual, "Ocultar" encendido): un tinte del color de la hora */
+  .sky-selected {
+    border-color: color-mix(in oklab, var(--sky) 32%, transparent);
+    background-color: color-mix(in oklab, var(--sky) 14%, transparent);
+    color: color-mix(in oklab, var(--sky) 38%, white);
   }
 }
 
@@ -161,7 +180,8 @@ html[data-privacy="on"] .sensitive {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-rise {
+  .animate-rise,
+  .animate-fade-in {
     animation: none;
   }
 }

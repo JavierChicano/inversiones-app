@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import * as echarts from '@/lib/charts/echarts';
+import { formatPercent } from '@/lib/utils/formatters';
 
 export default function WinRateChart({ winRate, positions }) {
   const chartRef = useRef(null);
@@ -33,7 +34,7 @@ export default function WinRateChart({ winRate, positions }) {
         },
         formatter: (params) => {
           const count = params.name === 'Winning' ? winningPositions : losingPositions;
-          return `${params.name}: ${count} (${params.value.toFixed(1)}%)`;
+          return `${params.name}: ${count} (${formatPercent(params.value, 0)})`;
         },
       },
       legend: {

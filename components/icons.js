@@ -698,6 +698,25 @@ export const LockIcon = ({ className = "h-6 w-6" }) => (
     />
   </svg>
 );
+/** Enlace que se abre fuera de la app (p. ej. la ficha del activo en TradingView) */
+export const ExternalLinkIcon = ({ className = "h-4 w-4" }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    aria-hidden="true"
+  >
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth={2}
+      d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"
+    />
+  </svg>
+);
+
 export const LeverageIcon = ({ className = "h-6 w-6" }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"

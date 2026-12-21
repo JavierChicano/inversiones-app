@@ -2,10 +2,11 @@
 
 import { Fragment, useState } from 'react';
 import Amount from '../Amount';
-import { formatUsd } from '@/lib/utils/formatters';
+import { formatPercent, formatQuantity, formatSignedQuantity, formatUsd } from '@/lib/utils/formatters';
 
-function formatCoin(value, ticker) {
-  return `${(Number(value) || 0).toFixed(4)} ${ticker}`;
+/** Cantidad de tokens con todos sus decimales, seguida del ticker (ej: "20,50 SOL") */
+function formatTokens(value, ticker) {
+  return `${formatQuantity(value)} ${ticker}`;
 }
 
 function formatDateTime(value) {
@@ -94,10 +95,10 @@ export default function StakingPositionsTable({ positions = [], onUnstake }) {
                     </button>
                   </td>
                   <td className="px-4 py-4 text-right font-medium text-cyan-200 align-top">
-                    <Amount>{formatCoin(position.amountStaked, position.assetTicker)}</Amount>
+                    <Amount>{formatTokens(position.amountStaked, position.assetTicker)}</Amount>
                   </td>
                   <td className="px-4 py-4 text-right text-emerald-300 align-top">
-                    {Number(position.manualApy || 0).toFixed(2)}%
+                    {formatPercent(position.manualApy)}
                   </td>
                   <td className="px-4 py-4 text-right text-zinc-300 align-top">
                     {position.lockPeriodDays || 0} días
@@ -107,7 +108,7 @@ export default function StakingPositionsTable({ positions = [], onUnstake }) {
                       <div className="flex items-center justify-end gap-2">
                         <span className="text-[11px] uppercase tracking-wide text-zinc-500">Día</span>
                         <span className="font-medium text-zinc-200">
-                          <Amount>{formatCoin(position.projection?.daily?.coin, position.assetTicker)}</Amount>
+                          <Amount>{formatTokens(position.projection?.daily?.coin, position.assetTicker)}</Amount>
                         </span>
                         <span className="inline-flex w-12 justify-end text-xs text-zinc-500">
                           <Amount>{formatUsd(position.projection?.daily?.usd)}</Amount>
@@ -116,7 +117,7 @@ export default function StakingPositionsTable({ positions = [], onUnstake }) {
                       <div className="flex items-center justify-end gap-2">
                         <span className="text-[11px] uppercase tracking-wide text-zinc-500">Mes</span>
                         <span className="font-medium text-zinc-200">
-                          <Amount>{formatCoin(position.projection?.monthly?.coin, position.assetTicker)}</Amount>
+                          <Amount>{formatTokens(position.projection?.monthly?.coin, position.assetTicker)}</Amount>
                         </span>
                         <span className="inline-flex w-12 justify-end text-xs text-zinc-500">
                           <Amount>{formatUsd(position.projection?.monthly?.usd)}</Amount>
@@ -125,7 +126,7 @@ export default function StakingPositionsTable({ positions = [], onUnstake }) {
                       <div className="flex items-center justify-end gap-2">
                         <span className="text-[11px] uppercase tracking-wide text-zinc-500">Año</span>
                         <span className="font-medium text-zinc-200">
-                          <Amount>{formatCoin(position.projection?.annual?.coin, position.assetTicker)}</Amount>
+                          <Amount>{formatTokens(position.projection?.annual?.coin, position.assetTicker)}</Amount>
                         </span>
                         <span className="inline-flex w-12 justify-end text-xs text-zinc-500">
                           <Amount>{formatUsd(position.projection?.annual?.usd)}</Amount>
@@ -135,7 +136,7 @@ export default function StakingPositionsTable({ positions = [], onUnstake }) {
                   </td>
                   <td className="px-4 py-4 text-right align-top">
                     <div className="font-semibold text-emerald-300">
-                      <Amount>{formatCoin(accumulatedRewardCoin, position.assetTicker)}</Amount>
+                      <Amount>{formatTokens(accumulatedRewardCoin, position.assetTicker)}</Amount>
                     </div>
                     <div className="text-xs text-emerald-400/80">
                       <Amount>{formatUsd(accumulatedRewardUsd)}</Amount>
@@ -173,13 +174,13 @@ export default function StakingPositionsTable({ positions = [], onUnstake }) {
                             <div className="flex items-center justify-between gap-4">
                               <span className="text-zinc-500">Recompensa pendiente</span>
                               <span className="font-semibold text-emerald-300">
-                                {formatCoin(position.pendingRewardAmount || 0, position.assetTicker)}
+                                {formatTokens(position.pendingRewardAmount || 0, position.assetTicker)}
                               </span>
                             </div>
                             <div className="flex items-center justify-between gap-4">
                               <span className="text-zinc-500">Recompensa cobrada</span>
                               <span className="font-semibold text-cyan-300">
-                                {formatCoin(position.totalClaimedReward || 0, position.assetTicker)}
+                                {formatTokens(position.totalClaimedReward || 0, position.assetTicker)}
                               </span>
                             </div>
                           </div>
@@ -210,11 +211,11 @@ export default function StakingPositionsTable({ positions = [], onUnstake }) {
                                       <div className="text-right">
                                         <p className="text-xs uppercase tracking-wide text-zinc-500">Recompensa del periodo</p>
                                         <p className="text-sm font-semibold text-emerald-300">
-                                          {formatCoin(event.rewardAccrued || 0, position.assetTicker)}
+                                          {formatTokens(event.rewardAccrued || 0, position.assetTicker)}
                                         </p>
                                         {Number(event.rewardClaimed || 0) > 0 && (
                                           <p className="text-xs text-cyan-300">
-                                            Cobrada: {formatCoin(event.rewardClaimed || 0, position.assetTicker)}
+                                            Cobrada: {formatTokens(event.rewardClaimed || 0, position.assetTicker)}
                                           </p>
                                         )}
                                       </div>
@@ -224,25 +225,26 @@ export default function StakingPositionsTable({ positions = [], onUnstake }) {
                                       <div>
                                         <p className="text-zinc-500">Antes</p>
                                         <p className="mt-1 font-semibold text-white">
-                                          {formatCoin(event.principalBefore, position.assetTicker)}
+                                          {formatTokens(event.principalBefore, position.assetTicker)}
                                         </p>
                                       </div>
                                       <div>
                                         <p className="text-zinc-500">Movimiento</p>
                                         <p className={`mt-1 font-semibold ${isPositive ? 'text-cyan-300' : 'text-amber-300'}`}>
-                                          {isPositive ? '+' : ''}{formatCoin(delta, position.assetTicker)}
+                                          {/* Aporte (+) o retirada (−): el signo indica el sentido del movimiento */}
+                                          {formatSignedQuantity(delta)} {position.assetTicker}
                                         </p>
                                       </div>
                                       <div>
                                         <p className="text-zinc-500">Después</p>
                                         <p className="mt-1 font-semibold text-white">
-                                          {formatCoin(event.principalAfter, position.assetTicker)}
+                                          {formatTokens(event.principalAfter, position.assetTicker)}
                                         </p>
                                       </div>
                                       <div>
                                         <p className="text-zinc-500">Pendiente tras evento</p>
                                         <p className="mt-1 font-semibold text-emerald-300">
-                                          {formatCoin(event.pendingRewardAfter || 0, position.assetTicker)}
+                                          {formatTokens(event.pendingRewardAfter || 0, position.assetTicker)}
                                         </p>
                                       </div>
                                     </div>

@@ -97,7 +97,7 @@ export default function DashboardPage() {
           <button
             type="button"
             onClick={() => fetchDashboardData({ skipCache: true })}
-            className="btn-secondary rounded-lg"
+            className="btn-secondary"
           >
             Reintentar
           </button>

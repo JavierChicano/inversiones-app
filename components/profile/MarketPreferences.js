@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useNowMinute } from '@/lib/hooks/useNow';
 import { useOfficialHolidays } from '@/lib/hooks/useOfficialHolidays';
@@ -8,15 +8,30 @@ import { readApiError } from '@/lib/hooks/formHelpers';
 import { MARKETS, MARKET_IDS, getMarketState } from '@/lib/utils/marketSessions';
 import { buildMarketRow } from '@/components/markets/marketText';
 
+/** Ancla del menú de usuario ("Mercados de la barra"): llegar con ella abre la lista */
+const ANCHOR = '#mercados';
+
+function subscribeToHash(callback) {
+  window.addEventListener('hashchange', callback);
+  return () => window.removeEventListener('hashchange', callback);
+}
+
 /**
  * Selector de los mercados que el usuario ve en la barra de navegación: todos, algunos o ninguno.
- * Cada cambio se guarda al momento (PATCH /api/profile/preferences) y la barra se actualiza al
- * recibir la respuesta.
+ * Plegado por defecto en una línea ("7 de 7 · Tokio, Madrid…"); al desplegarlo, cada mercado es
+ * una píldora que se marca o desmarca. Cada cambio se guarda al momento
+ * (PATCH /api/profile/preferences) y la barra se actualiza al recibir la respuesta.
  */
 export default function MarketPreferences() {
   const { token, user, updateUser } = useAuth();
   const now = useNowMinute();
   const officialHolidays = useOfficialHolidays();
+  const listId = useId();
+
+  // Abierto si el usuario lo abre, o si llega con el ancla del menú y aún no lo ha tocado
+  const [toggled, setToggled] = useState(null);
+  const openedByAnchor = useSyncExternalStore(subscribeToHash, () => window.location.hash === ANCHOR, () => false);
+  const isOpen = toggled ?? openedByAnchor;
 
   // Selección mostrada mientras hay cambios sin confirmar; `null` = la guardada
   const [draft, setDraft] = useState(null);
@@ -92,84 +107,97 @@ export default function MarketPreferences() {
     select(selectedIds.includes(id) ? selectedIds.filter((current) => current !== id) : [...selectedIds, id]);
   };
 
-  return (
-    <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-zinc-400" aria-live="polite">
-          {selectedIds.length === 0
-            ? 'Ninguno: la barra no muestra mercados.'
-            : `${selectedIds.length} de ${MARKET_IDS.length} en la barra.`}
-          {status === 'saving' && <span className="ml-2 text-zinc-500">Guardando…</span>}
-          {status === 'saved' && <span className="ml-2 text-emerald-400">Guardado</span>}
-        </p>
+  const selectedNames = rows.filter((row) => selectedIds.includes(row.id)).map((row) => row.name);
+  const summary =
+    selectedNames.length === 0
+      ? 'Ninguno: la barra no muestra mercados'
+      : `${selectedNames.length} de ${MARKET_IDS.length} · ${selectedNames.join(', ')}`;
 
-        <div className="flex gap-2">
+  return (
+    <div className="min-w-0">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-sm font-medium text-white">Mercados en la barra superior</h3>
+          {/* Una sola línea: el resumen no cambia de alto al marcar o desmarcar */}
+          <p className="mt-1 truncate text-xs text-zinc-500" aria-live="polite" title={summary}>
+            {summary}
+          </p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-3">
+          {/* Hueco de ancho fijo para el estado: aparecer y desaparecer no mueve el botón */}
+          <span className="w-16 text-right text-xs" aria-live="polite">
+            {status === 'saving' && <span className="text-zinc-500">Guardando…</span>}
+            {status === 'saved' && <span className="text-emerald-400">Guardado</span>}
+          </span>
           <button
             type="button"
-            onClick={() => select(MARKET_IDS)}
-            disabled={selectedIds.length === MARKET_IDS.length}
-            className="btn-secondary rounded-lg !py-1.5"
+            onClick={() => setToggled(!isOpen)}
+            aria-expanded={isOpen}
+            aria-controls={listId}
+            className="btn-secondary !px-3 !py-1.5 text-xs"
           >
-            Todos
-          </button>
-          <button
-            type="button"
-            onClick={() => select([])}
-            disabled={selectedIds.length === 0}
-            className="btn-secondary rounded-lg !py-1.5"
-          >
-            Ninguno
+            {isOpen ? 'Cerrar' : 'Elegir'}
+            <svg
+              viewBox="0 0 12 12"
+              fill="none"
+              aria-hidden="true"
+              className={`ml-1.5 h-3 w-3 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+            >
+              <path d="M3 4.5l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </button>
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-        {rows.map((row) => {
-          const isSelected = selectedIds.includes(row.id);
+      {isOpen && (
+        <div id={listId} className="mt-3">
+          <div className="flex flex-wrap gap-2">
+            {rows.map((row) => {
+              const isSelected = selectedIds.includes(row.id);
 
-          return (
-            <button
-              key={row.id}
-              type="button"
-              role="switch"
-              aria-checked={isSelected}
-              onClick={() => toggle(row.id)}
-              className={`flex items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300/60 ${
-                isSelected
-                  ? 'border-cyan-300/25 bg-cyan-300/10 hover:bg-cyan-300/15'
-                  : 'border-zinc-700/70 bg-zinc-900/60 hover:border-zinc-600 hover:bg-zinc-900'
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
-                  isSelected ? 'border-cyan-300/60 bg-cyan-300/20 text-cyan-100' : 'border-zinc-600 text-transparent'
-                }`}
-              >
-                <svg viewBox="0 0 12 12" fill="none" className="h-3 w-3">
-                  <path d="M2.5 6.5l2.5 2.5 4.5-5.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </span>
-
-              <span className="min-w-0 flex-1">
-                <span className={`block truncate text-sm font-medium ${isSelected ? 'text-white' : 'text-zinc-300'}`}>
+              return (
+                <button
+                  key={row.id}
+                  type="button"
+                  role="switch"
+                  aria-checked={isSelected}
+                  onClick={() => toggle(row.id)}
+                  title={row.status ? `${row.name} · ${row.status} · ${row.change}` : row.name}
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300 ${
+                    isSelected
+                      ? 'sky-selected hover:brightness-110'
+                      : 'border-zinc-700/70 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+                  }`}
+                >
                   {/* El mismo color que identifica al mercado en la barra y en el reloj del inicio */}
-                  <span
-                    aria-hidden="true"
-                    className="mr-2 inline-block h-2 w-2 rounded-full align-middle"
-                    style={{ backgroundColor: row.color }}
-                  />
+                  <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />
                   {row.name}
-                  <span className="ml-2 text-xs font-normal text-zinc-500">{row.venues}</span>
-                </span>
-                <span className="mt-0.5 block min-h-4 truncate text-xs text-zinc-500">
-                  {row.status && `${row.status} · ${row.change.charAt(0).toLowerCase()}${row.change.slice(1)}`}
-                </span>
-              </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => select(MARKET_IDS)}
+              disabled={selectedIds.length === MARKET_IDS.length}
+              className="btn-secondary !px-3 !py-1 text-xs"
+            >
+              Todos
             </button>
-          );
-        })}
-      </div>
+            <button
+              type="button"
+              onClick={() => select([])}
+              disabled={selectedIds.length === 0}
+              className="btn-secondary !px-3 !py-1 text-xs"
+            >
+              Ninguno
+            </button>
+          </div>
+        </div>
+      )}
 
       {error && (
         <p className="mt-3 rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-2 text-sm text-red-400" role="alert">

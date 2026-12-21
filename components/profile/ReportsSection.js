@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { EditIcon, EyeIcon, TrashIcon } from '@/components/icons';
-import { formatReportPeriod } from '@/lib/utils/formatters';
+import { formatNumber, formatReportPeriod } from '@/lib/utils/formatters';
 import { MAX_REPORT_NOTES_LENGTH } from '@/lib/utils/reports';
 
 function formatBytes(bytes) {
   if (!bytes) return '—';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024) return `${formatNumber(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${formatNumber(bytes / 1024, { maximumFractionDigits: 0 })} KB`;
+  return `${formatNumber(bytes / (1024 * 1024), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MB`;
 }
 
 function formatDate(value) {
@@ -64,14 +64,14 @@ function ReportNotes({ notes, editing, onEdit, onCancel, onSave }) {
         {error && <p className="text-red-400 text-xs">{error}</p>}
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-zinc-500">
-            {draft.length.toLocaleString('es-ES')} / {MAX_REPORT_NOTES_LENGTH.toLocaleString('es-ES')}
+            {formatNumber(draft.length)} / {formatNumber(MAX_REPORT_NOTES_LENGTH)}
           </span>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={onCancel}
               disabled={saving}
-              className="btn-secondary rounded-lg !py-1 text-xs"
+              className="btn-secondary !py-1 text-xs"
             >
               Cancelar
             </button>
@@ -79,7 +79,7 @@ function ReportNotes({ notes, editing, onEdit, onCancel, onSave }) {
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="btn-primary rounded-lg !py-1 text-xs"
+              className="btn-primary !py-1 text-xs"
             >
               {saving ? 'Guardando...' : 'Guardar notas'}
             </button>
@@ -237,7 +237,7 @@ export default function ReportsSection({ refreshKey = 0 }) {
                     href={`/api/reports/${report.id}/view`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn-secondary rounded-lg gap-1.5 !py-1.5 text-xs"
+                    className="btn-secondary gap-1.5 !py-1.5 text-xs"
                   >
                     <EyeIcon className="w-4 h-4" />
                     Ver
@@ -245,7 +245,7 @@ export default function ReportsSection({ refreshKey = 0 }) {
                   <button
                     type="button"
                     onClick={() => setEditingNotesId((current) => (current === report.id ? null : report.id))}
-                    className={`btn-secondary rounded-lg gap-1.5 !py-1.5 text-xs ${
+                    className={`btn-secondary gap-1.5 !py-1.5 text-xs ${
                       editingNotesId === report.id ? '!border-blue-500 text-blue-400' : ''
                     }`}
                     aria-label={`${report.notes ? 'Editar' : 'Añadir'} notas del informe ${report.title}`}

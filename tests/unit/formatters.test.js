@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  formatCoin,
   formatCurrency,
   formatDate,
   formatDuration,
@@ -8,11 +7,15 @@ import {
   formatHoldingTime,
   formatHoldingTimeLong,
   formatMonthYear,
+  formatNumber,
   formatPercent,
+  formatPrice,
   formatQuantity,
+  formatRate,
   formatReportPeriod,
   formatSignedCurrency,
   formatSignedPercent,
+  formatSignedQuantity,
   formatUsd,
 } from '@/lib/utils/formatters';
 
@@ -48,17 +51,26 @@ describe('formatHoldingTimeLong', () => {
 });
 
 describe('formatCurrency / formatUsd', () => {
-  test('formato español y americano', () => {
-    expect(norm(formatCurrency(1234.5))).toBe('1234,50 €');
-    expect(norm(formatCurrency(1234567.891, 'USD'))).toBe('1.234.567,89 US$');
-    expect(formatUsd(1234.5)).toBe('$1,234.50');
-    expect(formatUsd(-5)).toBe('-$5.00');
+  test('formato español en las dos monedas, con punto de miles siempre', () => {
+    expect(norm(formatCurrency(1234.5))).toBe('1.234,50 €');
+    expect(norm(formatCurrency(1022.05))).toBe('1.022,05 €');
+    expect(norm(formatCurrency(1234567.891, 'USD'))).toBe('1.234.567,89 $');
+    expect(norm(formatUsd(1234.5))).toBe('1.234,50 $');
+  });
+
+  test('signo menos tipográfico y sin "−0,00"', () => {
+    expect(norm(formatUsd(-5))).toBe('−5,00 $');
+    expect(norm(formatCurrency(-0.001))).toBe('0,00 €');
+  });
+
+  test('decimales configurables (ejes de gráficos)', () => {
+    expect(norm(formatCurrency(27000, 'EUR', { decimals: 0 }))).toBe('27.000 €');
   });
 
   test('valores no numéricos se formatean como 0', () => {
     expect(norm(formatCurrency(NaN))).toBe('0,00 €');
     expect(norm(formatCurrency('abc'))).toBe('0,00 €');
-    expect(formatUsd(undefined)).toBe('$0.00');
+    expect(norm(formatUsd(undefined))).toBe('0,00 $');
   });
 
   test('las instancias de Intl se reutilizan (misma salida en llamadas repetidas)', () => {
@@ -69,28 +81,52 @@ describe('formatCurrency / formatUsd', () => {
 });
 
 describe('formatSignedCurrency', () => {
-  test('añade + solo a positivos', () => {
-    expect(norm(formatSignedCurrency(50))).toBe('+50,00 €');
-    expect(norm(formatSignedCurrency(-50))).toBe('-50,00 €');
+  test('el signo siempre, salvo en cero', () => {
+    expect(norm(formatSignedCurrency(1442.32))).toBe('+1.442,32 €');
+    expect(norm(formatSignedCurrency(-50, 'USD'))).toBe('−50,00 $');
     expect(norm(formatSignedCurrency(0))).toBe('0,00 €');
+    expect(norm(formatSignedCurrency(-0.001))).toBe('0,00 €');
   });
 });
 
-describe('formatCoin / formatQuantity', () => {
-  test('decimales configurables', () => {
-    expect(formatCoin(1234.56789)).toBe('1,234.5679');
-    expect(formatCoin(1, { maximumFractionDigits: 6 })).toBe('1.00');
-    expect(formatQuantity(1234.56789)).toBe('1234,56789');
+describe('formatQuantity / formatNumber / formatRate', () => {
+  test('las cantidades se ven con todos sus decimales', () => {
+    expect(formatQuantity(75.30735029)).toBe('75,30735029');
+    expect(formatQuantity(1234.56789)).toBe('1.234,56789');
+    expect(formatQuantity(5)).toBe('5,00');
+    // El ruido de coma flotante no llega a verse
+    expect(formatQuantity(0.1 + 0.2)).toBe('0,30');
+  });
+
+  test('movimientos de una cantidad, con su sentido', () => {
+    expect(formatSignedQuantity(2.5)).toBe('+2,50');
+    expect(formatSignedQuantity(-1.25)).toBe('−1,25');
+    expect(formatSignedQuantity(0)).toBe('0,00');
+  });
+
+  test('números y tipos de cambio', () => {
+    expect(formatNumber(1234.5)).toBe('1.234,5');
+    expect(formatNumber(-3, { minimumFractionDigits: 1 })).toBe('−3,0');
+    expect(formatRate(1.1712)).toBe('1,1712');
+    expect(formatRate(0.85, 2)).toBe('0,85');
+  });
+});
+
+describe('formatPrice', () => {
+  test('más decimales solo por debajo de 1 $', () => {
+    expect(norm(formatPrice(1234.5))).toBe('1.234,50 $');
+    expect(norm(formatPrice(0.123456))).toBe('0,1235 $');
   });
 });
 
 describe('formatPercent / formatSignedPercent', () => {
-  test('con y sin signo', () => {
-    expect(formatPercent(12.345)).toBe('12.35%');
-    expect(formatSignedPercent(12.345)).toBe('+12.35%');
-    expect(formatSignedPercent(-3)).toBe('-3.00%');
-    expect(formatSignedPercent(0)).toBe('+0.00%');
-    expect(formatSignedPercent(NaN, 1)).toBe('+0.0%');
+  test('el "+" solo en resultados', () => {
+    expect(norm(formatPercent(12.345))).toBe('12,35 %');
+    expect(norm(formatPercent(100, 0))).toBe('100 %');
+    expect(norm(formatSignedPercent(12.345))).toBe('+12,35 %');
+    expect(norm(formatSignedPercent(-8.05))).toBe('−8,05 %');
+    expect(norm(formatSignedPercent(0))).toBe('0,00 %');
+    expect(norm(formatSignedPercent(NaN, 1))).toBe('0,0 %');
   });
 });
 

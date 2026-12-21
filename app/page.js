@@ -1,3 +1,4 @@
+import DialRings from '@/components/home/DialRings';
 import EnterLink from '@/components/home/EnterLink';
 import HomeHero from '@/components/home/HomeHero';
 import LedgerDemo from '@/components/home/LedgerDemo';
@@ -14,7 +15,7 @@ const COMMON_GROUND = [
   },
   {
     term: 'Automático',
-    text: 'Los precios se refrescan cada 20 minutos y la cartera se fotografía cada hora. Tú solo apuntas.',
+    text: 'Los precios se refrescan cada 5 minutos y la cartera se fotografía cada hora. Tú solo apuntas.',
   },
   {
     term: 'Informes',
@@ -54,7 +55,7 @@ export default function Home() {
         {/* Cierre: todo junto, con las mismas reglas, sea cual sea el bróker */}
         <section className="relative isolate overflow-hidden border-t border-zinc-900">
           {/* Anclado por la izquierda: el arco queda siempre a la derecha del titular */}
-          <ClosingRings className="pointer-events-none absolute left-[58%] top-0 -z-10 hidden h-240 w-240 -translate-y-1/4 md:block" />
+          <DialRings className="pointer-events-none absolute left-[58%] top-0 -z-10 hidden h-240 w-240 -translate-y-1/4 md:block" />
 
           <div className={`${CONTAINER} py-28 lg:py-40`}>
             <p className={LABEL}>Sin atarte a ningún bróker</p>
@@ -96,22 +97,5 @@ export default function Home() {
         </footer>
       </HomeHero>
     </main>
-  );
-}
-
-/** Eco del reloj de la cabecera: sus anillos, vacíos, y un único arco del color de la hora */
-function ClosingRings({ className }) {
-  return (
-    <svg viewBox="0 0 680 680" fill="none" className={className} aria-hidden="true">
-      {[252, 226, 200, 174, 148].map((radius) => (
-        <circle key={radius} cx="340" cy="340" r={radius} className="stroke-zinc-800/80" strokeWidth="0.75" />
-      ))}
-      <path
-        d="M121.76 214A252 252 0 0 0 121.76 466"
-        className="stroke-(--sky)"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-    </svg>
   );
 }

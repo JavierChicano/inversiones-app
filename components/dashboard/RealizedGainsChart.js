@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as echarts from '@/lib/charts/echarts';
 import { usePrivacy } from '@/context/PrivacyContext';
+import { useMainCurrency } from '@/lib/hooks/useMainCurrency';
+import { formatCurrency, formatSignedCurrency } from '@/lib/utils/formatters';
 
 const MASK = '•••••';
 
@@ -88,7 +90,9 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
   const chartRef = useRef(null);
   const [groupBy, setGroupBy] = useState('day');
   const { hidden } = usePrivacy();
-  const usdToEur = 1 / exchangeRate;
+  // La serie llega en USD; se pinta en la moneda principal (Perfil). `exchangeRate` = USD por EUR.
+  const { currency } = useMainCurrency();
+  const usdToMain = currency === 'USD' || !(exchangeRate > 0) ? 1 : 1 / exchangeRate;
   const barSeriesName = groupBy === 'day' ? 'Ganancia por Operación' : 'Ganancia del Periodo';
 
   const groupedData = useMemo(() => {
@@ -135,9 +139,9 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
     buckets.forEach((bucket) => {
       cumulative += bucket.gainLoss;
       dates.push(bucket.label);
-      cumulativeGains.push(cumulative * usdToEur);
+      cumulativeGains.push(cumulative * usdToMain);
       tradeGains.push({
-        value: bucket.gainLoss * usdToEur,
+        value: bucket.gainLoss * usdToMain,
         itemStyle: {
           color: bucket.gainLoss >= 0 ? 'rgba(34, 197, 94, 0.7)' : 'rgba(239, 68, 68, 0.7)',
           borderColor: bucket.gainLoss >= 0 ? 'rgba(34, 197, 94, 1)' : 'rgba(239, 68, 68, 1)',
@@ -159,7 +163,7 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
       tradeGains,
       periodDetails,
     };
-  }, [data, groupBy, usdToEur]);
+  }, [data, groupBy, usdToMain]);
 
   useEffect(() => {
     if (!chartRef.current || !groupedData.dates.length) return;
@@ -183,12 +187,8 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
           const periodDetail = periodDetails[params[0].dataIndex];
 
           params.forEach((param) => {
-            const value = param.value.toLocaleString('es-ES', { 
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            });
             // En modo privacidad no se enseñan importes (el tooltip no pasa por <Amount>)
-            result += `${param.marker} ${param.seriesName}: ${hidden ? MASK : `€${value}`}`;
+            result += `${param.marker} ${param.seriesName}: ${hidden ? MASK : formatSignedCurrency(param.value, currency)}`;
             if (param.seriesIndex === 1 && periodDetail) {
               result += groupBy === 'day'
                 ? ` (${periodDetail.tradeCount} ops.)`
@@ -257,7 +257,7 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
         },
         axisLabel: {
           color: '#a1a1aa',
-          formatter: (value) => (hidden ? MASK : `€${value.toLocaleString('es-ES')}`),
+          formatter: (value) => (hidden ? MASK : formatCurrency(value, currency, { decimals: 0 })),
         },
         splitLine: {
           lineStyle: {
@@ -309,7 +309,7 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
       window.removeEventListener('resize', handleResize);
       chart.dispose();
     };
-  }, [groupedData, groupBy, barSeriesName, hidden]);
+  }, [groupedData, groupBy, barSeriesName, hidden, currency]);
 
   return (
       <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6 h-full">

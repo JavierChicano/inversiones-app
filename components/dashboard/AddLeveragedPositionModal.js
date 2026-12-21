@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { CloseIcon, PlusIcon } from '@/components/icons';
 import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
-import { formatCoin, formatPrice, formatUsd, toDateTimeLocalValue } from '@/lib/utils/formatters';
+import { formatNumber, formatPercent, formatPrice, formatQuantity, formatUsd, toDateTimeLocalValue } from '@/lib/utils/formatters';
 import {
   LEVERAGED_ASSET_TYPE_LABELS,
   LIQUIDATION_LEVEL,
@@ -104,7 +104,7 @@ export default function AddLeveragedPositionModal({ isOpen, onClose, onSubmit })
   const isLong = formData.direction === 'LONG';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" {...backdropProps}>
+    <div className="fixed inset-0 m-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" {...backdropProps}>
       <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl">
         <div className="flex items-center justify-between border-b border-zinc-800 px-6 py-4">
           <div>
@@ -222,18 +222,18 @@ export default function AddLeveragedPositionModal({ isOpen, onClose, onSubmit })
                 <p className="text-xs uppercase tracking-wide text-zinc-500">Exposición total</p>
                 <p className="mt-1 font-semibold text-white">{formatUsd(preview.exposure)}</p>
                 <p className="text-[11px] text-zinc-500">
-                  {formatUsd(preview.margin)} × {preview.leverage || 0}
+                  {formatUsd(preview.margin)} × {formatNumber(preview.leverage)}
                 </p>
               </div>
               <div>
                 <p className="text-xs uppercase tracking-wide text-zinc-500">Cantidad / unidades</p>
-                <p className="mt-1 font-semibold text-white">{formatCoin(preview.quantity, { maximumFractionDigits: 6 })}</p>
+                <p className="mt-1 font-semibold text-white">{formatQuantity(preview.quantity)}</p>
                 <p className="text-[11px] text-zinc-500">exposición / precio de entrada</p>
               </div>
               <div>
                 <p className="text-xs uppercase tracking-wide text-zinc-500">Liquidación estimada</p>
                 <p className="mt-1 font-semibold text-amber-300">{preview.liquidationPrice > 0 ? formatPrice(preview.liquidationPrice) : '-'}</p>
-                <p className="text-[11px] text-zinc-500">pérdida del {LIQUIDATION_LEVEL * 100} % de la garantía</p>
+                <p className="text-[11px] text-zinc-500">pérdida del {formatPercent(LIQUIDATION_LEVEL * 100, 0)} de la garantía</p>
               </div>
             </div>
           </fieldset>

@@ -40,7 +40,7 @@ export async function createTestUser({ email, password = 'secret123', name = 'Te
     email: email || `user${userCounter}@test.com`,
     password: hashPassword(password),
     name,
-    currencyPreference: 'USD',
+    currencyPreference: 'EUR',
     createdAt: new Date(),
   };
 

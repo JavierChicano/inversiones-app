@@ -1,12 +1,50 @@
 'use client';
 
 import Amount from '../Amount';
+import { ExternalLinkIcon } from '../icons';
+import AssetTypeBadge from './AssetTypeBadge';
+import { BODY_ROW, CARD_ITEM, CARD_LIST, HEAD_ROW, TD_NUM, TD_TEXT, TH_NUM, TH_TEXT } from './tableStyles';
 
 import { Fragment, useState } from 'react';
-import { formatHoldingTime, formatSignedPercent as formatPercent, formatUsd as formatCurrency } from '@/lib/utils/formatters';
+import {
+  formatCurrency,
+  formatHoldingTime,
+  formatPrice,
+  formatQuantity,
+  formatSignedCurrency,
+  formatSignedPercent as formatPercent,
+  formatUsd,
+} from '@/lib/utils/formatters';
+import { tradingViewUrl } from '@/lib/utils/tradingView';
+import { useMainCurrency } from '@/lib/hooks/useMainCurrency';
 
-export default function PositionsTable({ data }) {
+/** Icono junto al ticker que abre la ficha del activo en TradingView en otra pestaña */
+function TradingViewLink({ position }) {
+  const href = tradingViewUrl(position.ticker, position.type);
+  if (!href) return null;
+
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Ver en TradingView"
+      aria-label={`Ver ${position.ticker} en TradingView (se abre en otra pestaña)`}
+      className="-m-1 inline-flex shrink-0 rounded p-1 text-zinc-500 outline-none transition-colors hover:text-sky-300 focus-visible:text-sky-300 focus-visible:ring-1 focus-visible:ring-zinc-500"
+    >
+      <ExternalLinkIcon className="h-3.5 w-3.5" />
+    </a>
+  );
+}
+
+/**
+ * @param {{ data: Array<object>, eurUsd?: number }} props - `eurUsd`: dólares por euro, para enseñar
+ *   los importes en la moneda principal (Perfil), como el resto de la Vista General. Los precios
+ *   siguen en dólares, su moneda de cotización.
+ */
+export default function PositionsTable({ data, eurUsd }) {
   const [expanded, setExpanded] = useState({});
+  const { currency, fromUsd } = useMainCurrency();
 
   if (!data || data.length === 0) {
     return (
@@ -51,19 +89,16 @@ export default function PositionsTable({ data }) {
     }
     return 'bg-blue-500'; // Color azul para stocks
   };
-  
-  const getAssetTypeLabel = (type) => {
-    if (type === 'CRYPTO') return 'Crypto';
-    if (type === 'FIAT') return 'Forex';
-    return 'Stock';
-  };
-  
-  const formatQuantity = (quantity) =>
-    quantity.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 8 });
+
+  // Los importes (en USD en los datos) se enseñan en la moneda principal; sin tipo de cambio, en dólares
+  const inUsd = currency === 'USD' || !(Number(eurUsd) > 0);
+  const money = (usd) => (inUsd ? formatUsd(usd) : formatCurrency(fromUsd(usd, eurUsd), currency));
+  const signedMoney = (usd) =>
+    inUsd ? formatSignedCurrency(usd, 'USD') : formatSignedCurrency(fromUsd(usd, eurUsd), currency);
 
   const percentPill = (percent) => (
     <span
-      className={`inline-flex items-center px-2.5 py-1 rounded-md text-sm font-semibold ${
+      className={`inline-flex items-center px-2.5 py-1 rounded-md text-sm font-semibold tabular-nums ${
         percent >= 0 ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'
       }`}
     >
@@ -83,14 +118,14 @@ export default function PositionsTable({ data }) {
 
       {/* Móvil: una tarjeta por posición. La tabla de nueve columnas obligaba a deslizar a lo
           ancho y dejaba fuera de la pantalla el valor y el resultado. */}
-      <ul className="md:hidden">
+      <ul className={CARD_LIST}>
         {sortedData.map((position) => {
           const openLots = position.openLots || [];
           const isExpanded = Boolean(expanded[position.ticker]);
           const noPrice = position.hasPrice === false;
 
           return (
-            <li key={position.ticker} className="border-b border-zinc-800/50 py-3 first:pt-0">
+            <li key={position.ticker} className={CARD_ITEM}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
@@ -107,26 +142,27 @@ export default function PositionsTable({ data }) {
                     )}
                     <span className={`h-2 w-2 shrink-0 rounded-full ${getAssetColor(position)}`} />
                     <span className="font-semibold text-white">{position.ticker}</span>
-                    <span className="text-xs text-zinc-500">{getAssetTypeLabel(position.type)}</span>
+                    <TradingViewLink position={position} />
+                    <AssetTypeBadge type={position.type} />
                   </div>
-                  <div className="mt-1 text-xs text-zinc-400">
+                  <div className="mt-1 text-xs tabular-nums text-zinc-400">
                     <Amount>{formatQuantity(position.quantity)}</Amount> ·{' '}
-                    {noPrice ? <span className="text-amber-300">Sin precio</span> : formatCurrency(position.currentPrice)}
+                    {noPrice ? <span className="text-amber-300">Sin precio</span> : formatPrice(position.currentPrice)}
                   </div>
-                  <div className="mt-0.5 text-xs text-zinc-500">
-                    Medio {formatCurrency(position.avgBuyPrice)} · {formatHoldingTime(position.avgHoldingDays || 0)}
+                  <div className="mt-0.5 text-xs tabular-nums text-zinc-500">
+                    Medio {formatPrice(position.avgBuyPrice)} · {formatHoldingTime(position.avgHoldingDays || 0)}
                   </div>
                 </div>
-                <div className="shrink-0 text-right">
+                <div className="shrink-0 text-right tabular-nums">
                   <div className="font-semibold text-white">
-                    <Amount>{formatCurrency(position.currentValue)}</Amount>
+                    <Amount>{money(position.currentValue)}</Amount>
                   </div>
                   {noPrice ? (
                     <div className="text-[11px] text-zinc-500">a coste</div>
                   ) : (
                     <>
                       <div className={`mt-0.5 text-sm font-semibold ${position.gainLoss >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                        <Amount>{formatCurrency(position.gainLoss)}</Amount>
+                        <Amount>{signedMoney(position.gainLoss)}</Amount>
                       </div>
                       <div className="mt-1">{percentPill(position.gainLossPercent)}</div>
                     </>
@@ -140,18 +176,18 @@ export default function PositionsTable({ data }) {
                     <li key={`${position.ticker}-lot-${lotIndex}`} className="flex items-start justify-between gap-3 text-xs">
                       <div className="min-w-0 text-zinc-400">
                         <div className="text-zinc-300">Compra · {formatDate(lot.date)}</div>
-                        <div className="mt-0.5">
-                          <Amount>{formatQuantity(lot.quantity)}</Amount> × {formatCurrency(lot.pricePerUnit)} ·{' '}
+                        <div className="mt-0.5 tabular-nums">
+                          <Amount>{formatQuantity(lot.quantity)}</Amount> × {formatPrice(lot.pricePerUnit)} ·{' '}
                           {formatHoldingTime(lot.holdingDays || 0)}
                         </div>
                       </div>
-                      <div className="shrink-0 text-right">
+                      <div className="shrink-0 text-right tabular-nums">
                         <div className="font-semibold text-white">
-                          <Amount>{formatCurrency(lot.currentValue)}</Amount>
+                          <Amount>{money(lot.currentValue)}</Amount>
                         </div>
                         {!noPrice && (
                           <div className={`mt-0.5 font-semibold ${lot.gainLoss >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                            <Amount>{formatCurrency(lot.gainLoss)}</Amount> · {formatPercent(lot.gainLossPercent)}
+                            <Amount>{signedMoney(lot.gainLoss)}</Amount> · {formatPercent(lot.gainLossPercent)}
                           </div>
                         )}
                       </div>
@@ -162,14 +198,14 @@ export default function PositionsTable({ data }) {
             </li>
           );
         })}
-        <li className="flex items-start justify-between gap-3 pt-3">
+        <li className="flex items-start justify-between gap-3 border-t border-zinc-700 pt-3">
           <span className="text-lg font-bold text-white">Total</span>
-          <div className="text-right">
+          <div className="text-right tabular-nums">
             <div className="text-lg font-bold text-white">
-              <Amount>{formatCurrency(totalCurrentValue)}</Amount>
+              <Amount>{money(totalCurrentValue)}</Amount>
             </div>
             <div className={`mt-0.5 text-sm font-bold ${totalGainLoss >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-              <Amount>{formatCurrency(totalGainLoss)}</Amount>
+              <Amount>{signedMoney(totalGainLoss)}</Amount>
             </div>
             <div className="mt-1">{percentPill(totalGainLossPercent)}</div>
           </div>
@@ -179,16 +215,16 @@ export default function PositionsTable({ data }) {
       <div className="hidden overflow-x-auto md:block">
         <table className="w-full">
           <thead>
-            <tr className="border-b border-zinc-800">
-              <th className="text-left py-3 px-4 text-zinc-400 font-medium text-sm">Ticker</th>
-              <th className="text-center py-3 px-4 text-zinc-400 font-medium text-sm">Tipo</th>
-              <th className="text-center py-3 px-4 text-zinc-400 font-medium text-sm">Tiempo Posesión</th>
-              <th className="text-center py-3 px-4 text-zinc-400 font-medium text-sm">Cantidad</th>
-              <th className="text-center py-3 px-4 text-zinc-400 font-medium text-sm">Precio Medio</th>
-              <th className="text-center py-3 px-4 text-zinc-400 font-medium text-sm">Precio Actual</th>
-              <th className="text-right py-3 px-4 text-zinc-400 font-medium text-sm">Valor Actual</th>
-              <th className="text-right py-3 px-4 text-zinc-400 font-medium text-sm">Ganancia/Pérdida</th>
-              <th className="text-right py-3 px-4 text-zinc-400 font-medium text-sm">%</th>
+            <tr className={HEAD_ROW}>
+              <th className={TH_TEXT}>Ticker</th>
+              <th className={TH_TEXT}>Tipo</th>
+              <th className={TH_NUM}>Tiempo de posesión</th>
+              <th className={TH_NUM}>Cantidad</th>
+              <th className={TH_NUM}>Precio medio</th>
+              <th className={TH_NUM}>Precio actual</th>
+              <th className={TH_NUM}>Valor actual</th>
+              <th className={TH_NUM}>Ganancia/pérdida</th>
+              <th className={TH_NUM}>%</th>
             </tr>
           </thead>
           <tbody>
@@ -201,16 +237,15 @@ export default function PositionsTable({ data }) {
 
               return (
                 <Fragment key={position.ticker}>
-                  <tr
-                    className="border-b border-zinc-800/50 hover:bg-zinc-800/30 transition-colors"
-                  >
-                    <td className={`py-4 px-4 relative ${openLots.length > 0 ? 'pl-8' : ''}`}>
+                  <tr className={BODY_ROW}>
+                    <td className={`${TD_TEXT} relative py-4 ${openLots.length > 0 ? 'pl-8' : ''}`}>
                       {openLots.length > 0 && (
                         <button
                           type="button"
                           onClick={() => toggleExpanded(position.ticker)}
                           className="absolute left-1 top-1/2 -translate-y-1/2 text-zinc-400 transition-colors hover:text-white"
-                          aria-label={isExpanded ? 'Collapse' : 'Expand'}
+                          aria-label={isExpanded ? 'Ocultar compras' : 'Ver compras'}
+                          aria-expanded={isExpanded}
                         >
                           {isExpanded ? '▾' : '▸'}
                         </button>
@@ -218,26 +253,24 @@ export default function PositionsTable({ data }) {
                       <div className="flex items-center gap-2">
                         <div className={`w-2 h-2 rounded-full ${getAssetColor(position)}`}></div>
                         <span className="text-white font-semibold">{position.ticker}</span>
+                        <TradingViewLink position={position} />
                       </div>
                     </td>
-                    <td className="py-4 px-4 text-center text-zinc-400 text-sm">
-                      {getAssetTypeLabel(position.type)}
+                    <td className={`${TD_TEXT} py-4`}>
+                      <AssetTypeBadge type={position.type} />
                     </td>
-                    <td className="py-4 px-4 text-center text-zinc-300">
+                    <td className={`${TD_NUM} py-4 text-zinc-300`}>
                       {formatHoldingTime(position.avgHoldingDays || 0)}
                     </td>
-                    <td className="py-4 px-4 text-center text-zinc-300">
+                    <td className={`${TD_NUM} py-4 text-zinc-300`}>
                       <Amount>
-                        {position.quantity.toLocaleString('es-ES', {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 8,
-                        })}
+                        {formatQuantity(position.quantity)}
                       </Amount>
                     </td>
-                    <td className="py-4 px-4 text-center text-zinc-300">
-                      {formatCurrency(position.avgBuyPrice)}
+                    <td className={`${TD_NUM} py-4 text-zinc-300`}>
+                      {formatPrice(position.avgBuyPrice)}
                     </td>
-                    <td className="py-4 px-4 text-center text-zinc-300">
+                    <td className={`${TD_NUM} py-4 text-zinc-300`}>
                       {noPrice ? (
                         <span
                           className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20"
@@ -246,34 +279,26 @@ export default function PositionsTable({ data }) {
                           Sin precio
                         </span>
                       ) : (
-                        formatCurrency(position.currentPrice)
+                        formatPrice(position.currentPrice)
                       )}
                     </td>
-                    <td className="py-4 px-4 text-right text-white font-semibold">
-                      <Amount>{formatCurrency(position.currentValue)}</Amount>
+                    <td className={`${TD_NUM} py-4 text-white font-semibold`}>
+                      <Amount>{money(position.currentValue)}</Amount>
                       {noPrice && <div className="text-[11px] font-normal text-zinc-500">a coste</div>}
                     </td>
                     {noPrice ? (
                       <>
-                        <td className="py-4 px-4 text-right text-zinc-500">—</td>
-                        <td className="py-4 px-4 text-right text-zinc-500">—</td>
+                        <td className={`${TD_NUM} py-4 text-zinc-500`}>—</td>
+                        <td className={`${TD_NUM} py-4 text-zinc-500`}>—</td>
                       </>
                     ) : (
                       <>
-                        <td className={`py-4 px-4 text-right font-semibold ${
+                        <td className={`${TD_NUM} py-4 font-semibold ${
                           position.gainLoss >= 0 ? 'text-green-500' : 'text-red-500'
                         }`}>
-                          <Amount>{formatCurrency(position.gainLoss)}</Amount>
+                          <Amount>{signedMoney(position.gainLoss)}</Amount>
                         </td>
-                        <td className="py-4 px-4 text-right">
-                          <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-sm font-semibold ${
-                            position.gainLossPercent >= 0
-                              ? 'bg-green-500/10 text-green-500'
-                              : 'bg-red-500/10 text-red-500'
-                          }`}>
-                            {formatPercent(position.gainLossPercent)}
-                          </span>
-                        </td>
+                        <td className={`${TD_NUM} py-4`}>{percentPill(position.gainLossPercent)}</td>
                       </>
                     )}
                   </tr>
@@ -281,52 +306,41 @@ export default function PositionsTable({ data }) {
                   {isExpanded && openLots.length > 0 &&
                     openLots.map((lot, lotIndex) => (
                       <tr key={`${position.ticker}-lot-${lotIndex}`} className="bg-zinc-900/40">
-                        <td className="py-2 px-4 pl-12">
+                        <td className={`${TD_TEXT} py-2 pl-12`}>
                           <div className="text-zinc-300 text-sm font-medium">{position.ticker}</div>
                           <div className="text-xs text-zinc-500">{formatDate(lot.date)}</div>
                         </td>
-                        <td className="py-2 px-4 text-center text-zinc-400 text-sm">Compra</td>
-                        <td className="py-2 px-4 text-center text-zinc-300 text-sm">
+                        <td className={`${TD_TEXT} py-2 text-zinc-400 text-sm`}>Compra</td>
+                        <td className={`${TD_NUM} py-2 text-zinc-300 text-sm`}>
                           {formatHoldingTime(lot.holdingDays || 0)}
                         </td>
-                        <td className="py-2 px-4 text-center text-zinc-300 text-sm">
+                        <td className={`${TD_NUM} py-2 text-zinc-300 text-sm`}>
                           <Amount>
-                            {lot.quantity.toLocaleString('es-ES', {
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: 8,
-                            })}
+                            {formatQuantity(lot.quantity)}
                           </Amount>
                         </td>
-                        <td className="py-2 px-4 text-center text-zinc-300 text-sm">
-                          {formatCurrency(lot.pricePerUnit)}
+                        <td className={`${TD_NUM} py-2 text-zinc-300 text-sm`}>
+                          {formatPrice(lot.pricePerUnit)}
                         </td>
-                        <td className="py-2 px-4 text-center text-zinc-300 text-sm">
-                          {noPrice ? '—' : formatCurrency(position.currentPrice)}
+                        <td className={`${TD_NUM} py-2 text-zinc-300 text-sm`}>
+                          {noPrice ? '—' : formatPrice(position.currentPrice)}
                         </td>
-                        <td className="py-2 px-4 text-right text-white text-sm font-semibold">
-                          <Amount>{formatCurrency(lot.currentValue)}</Amount>
+                        <td className={`${TD_NUM} py-2 text-white text-sm font-semibold`}>
+                          <Amount>{money(lot.currentValue)}</Amount>
                         </td>
                         {noPrice ? (
                           <>
-                            <td className="py-2 px-4 text-right text-sm text-zinc-500">—</td>
-                            <td className="py-2 px-4 text-right text-sm text-zinc-500">—</td>
+                            <td className={`${TD_NUM} py-2 text-sm text-zinc-500`}>—</td>
+                            <td className={`${TD_NUM} py-2 text-sm text-zinc-500`}>—</td>
                           </>
                         ) : (
                           <>
-                            <td className={`py-2 px-4 text-right text-sm font-semibold ${
+                            <td className={`${TD_NUM} py-2 text-sm font-semibold ${
                               lot.gainLoss >= 0 ? 'text-green-500' : 'text-red-500'
                             }`}>
-                              <Amount>{formatCurrency(lot.gainLoss)}</Amount>
+                              <Amount>{signedMoney(lot.gainLoss)}</Amount>
                             </td>
-                            <td className="py-2 px-4 text-right text-sm">
-                              <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-sm font-semibold ${
-                                lot.gainLossPercent >= 0
-                                  ? 'bg-green-500/10 text-green-500'
-                                  : 'bg-red-500/10 text-red-500'
-                              }`}>
-                                {formatPercent(lot.gainLossPercent)}
-                              </span>
-                            </td>
+                            <td className={`${TD_NUM} py-2 text-sm`}>{percentPill(lot.gainLossPercent)}</td>
                           </>
                         )}
                       </tr>
@@ -337,27 +351,19 @@ export default function PositionsTable({ data }) {
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-zinc-700 text-lg">
-              <td className="py-4 px-4 text-white font-bold">Total</td>
+              <td className={`${TD_TEXT} py-4 text-white font-bold`}>Total</td>
               <td colSpan="5"></td>
-              <td className="py-4 px-4 text-right text-white font-bold">
-                <Amount>{formatCurrency(totalCurrentValue)}</Amount>
+              <td className={`${TD_NUM} py-4 text-white font-bold`}>
+                <Amount>{money(totalCurrentValue)}</Amount>
               </td>
-              <td className={`py-4 px-4 text-right font-bold ${
+              <td className={`${TD_NUM} py-4 font-bold ${
                 totalGainLoss >= 0
                   ? 'text-green-500'
                   : 'text-red-500'
               }`}>
-                <Amount>{formatCurrency(totalGainLoss)}</Amount>
+                <Amount>{signedMoney(totalGainLoss)}</Amount>
               </td>
-              <td className="py-4 px-4 text-right">
-                <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-sm font-semibold ${
-                  totalGainLossPercent >= 0
-                    ? 'bg-green-500/10 text-green-500'
-                    : 'bg-red-500/10 text-red-500'
-                }`}>
-                  {formatPercent(totalGainLossPercent)}
-                </span>
-              </td>
+              <td className={`${TD_NUM} py-4`}>{percentPill(totalGainLossPercent)}</td>
             </tr>
           </tfoot>
         </table>

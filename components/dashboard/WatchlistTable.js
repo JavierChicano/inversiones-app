@@ -2,8 +2,10 @@
 
 import { useState, useEffect } from 'react';
 import { TargetIcon } from '@/components/icons';
-import { formatUsd as formatCurrency } from '@/lib/utils/formatters';
+import { formatSignedPercent, formatUsd as formatCurrency } from '@/lib/utils/formatters';
+import AssetTypeBadge from './AssetTypeBadge';
 import FormError from './FormError';
+import { BODY_ROW, CARD_LIST, HEAD_ROW, TD_NUM, TD_TEXT, TH_NUM, TH_TEXT } from './tableStyles';
 
 export default function WatchlistTable({ watchlist, onDelete, onEdit }) {
   const [editingId, setEditingId] = useState(null);
@@ -71,7 +73,7 @@ export default function WatchlistTable({ watchlist, onDelete, onEdit }) {
     const color = value >= 0 ? 'text-emerald-400' : 'text-rose-400';
     return (
       <span className={color}>
-        {value >= 0 ? '+' : ''}{value.toFixed(2)}%
+        {formatSignedPercent(value)}
       </span>
     );
   };
@@ -84,18 +86,6 @@ export default function WatchlistTable({ watchlist, onDelete, onEdit }) {
     const ratio = (item.currentPrice / item.targetPrice) * 100;
     return Math.min(Math.max(ratio, 0), 100);
   };
-
-  const typeBadge = (item) => (
-    <span
-      className={`text-[11px] font-medium px-2.5 py-1 rounded-md border ${
-        item.type === 'CRYPTO'
-          ? 'bg-orange-500/20 text-orange-300 border-orange-500/20'
-          : 'bg-blue-500/20 text-blue-300 border-blue-500/20'
-      }`}
-    >
-      {item.type}
-    </span>
-  );
 
   const targetBadge = (
     <span className="flex items-center gap-1 text-xs bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-md border border-emerald-500/20">
@@ -162,7 +152,7 @@ export default function WatchlistTable({ watchlist, onDelete, onEdit }) {
     <>
       {/* Móvil: una tarjeta por activo. La tabla de siete columnas mide más de 700 px y se salía
           de la pantalla arrastrando toda la página. */}
-      <ul className="divide-y divide-zinc-800/50 md:hidden">
+      <ul className={CARD_LIST}>
         {watchlist.length === 0 ? (
           <li className="px-5 py-12 text-center text-zinc-500">
             No tienes activos en tu watchlist. Añade algunos para empezar a seguirlos.
@@ -174,7 +164,7 @@ export default function WatchlistTable({ watchlist, onDelete, onEdit }) {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-white">{item.assetTicker}</span>
-                    {typeBadge(item)}
+                    <AssetTypeBadge type={item.type} />
                     {item.targetReached && targetBadge}
                   </div>
                   <div className="mt-1 text-xs text-zinc-500">{item.name}</div>
@@ -182,21 +172,21 @@ export default function WatchlistTable({ watchlist, onDelete, onEdit }) {
                 <div className="shrink-0">{renderRowMenu(item)}</div>
               </div>
 
-              <div className="mt-3 flex items-end justify-between gap-3">
+              <div className="mt-3 flex items-end justify-between gap-3 tabular-nums">
                 <div>
                   <div className="text-xs text-zinc-500">Precio actual</div>
                   <div className="font-semibold text-white">{formatCurrency(item.currentPrice)}</div>
                 </div>
                 <div className="text-right">
                   <div className="text-xs text-zinc-500">Precio objetivo</div>
-                  <div className="text-zinc-300">{item.targetPrice ? formatCurrency(item.targetPrice) : '-'}</div>
+                  <div className="text-zinc-300">{item.targetPrice ? formatCurrency(item.targetPrice) : '—'}</div>
                 </div>
               </div>
 
               {item.targetPrice ? (
                 <div className="mt-3 flex items-center gap-3">
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800">{progressBar(item)}</div>
-                  <span className="shrink-0 text-sm font-semibold">{formatPercentage(item.priceVsTarget)}</span>
+                  <span className="shrink-0 text-sm font-semibold tabular-nums">{formatPercentage(item.priceVsTarget)}</span>
                 </div>
               ) : (
                 <div className="mt-3 text-sm text-zinc-500">Sin objetivo</div>
@@ -211,14 +201,14 @@ export default function WatchlistTable({ watchlist, onDelete, onEdit }) {
       <div className="hidden md:block">
         <table className="w-full">
           <thead>
-            <tr className="border-b border-zinc-800">
-              <th className="text-center text-xs uppercase tracking-wide font-medium text-zinc-500 py-3 px-4">Ticker</th>
-              <th className="text-center text-xs uppercase tracking-wide font-medium text-zinc-500 py-3 px-4">Tipo</th>
-              <th className="text-center text-xs uppercase tracking-wide font-medium text-zinc-500 py-3 px-4">Precio Actual</th>
-              <th className="text-center text-xs uppercase tracking-wide font-medium text-zinc-500 py-3 px-4">Precio Objetivo</th>
-              <th className="text-center text-xs uppercase tracking-wide font-medium text-zinc-500 py-3 px-4">Progreso</th>
-              <th className="text-center text-xs uppercase tracking-wide font-medium text-zinc-500 py-3 px-4">Notas</th>
-              <th className="text-center text-xs uppercase tracking-wide font-medium text-zinc-500 py-3 px-4">Acciones</th>
+            <tr className={HEAD_ROW}>
+              <th className={TH_TEXT}>Ticker</th>
+              <th className={TH_TEXT}>Tipo</th>
+              <th className={TH_NUM}>Precio actual</th>
+              <th className={TH_NUM}>Precio objetivo</th>
+              <th className={TH_NUM}>Progreso</th>
+              <th className={TH_TEXT}>Notas</th>
+              <th className={TH_NUM}>Acciones</th>
             </tr>
           </thead>
         <tbody>
@@ -230,45 +220,41 @@ export default function WatchlistTable({ watchlist, onDelete, onEdit }) {
             </tr>
           ) : (
             watchlist.map((item) => (
-              <tr key={item.id} className="border-b border-zinc-800/50 hover:bg-zinc-800/25 transition-colors">
-                <td className="py-4 px-4">
-                  <div className="flex items-center justify-center gap-2">
+              <tr key={item.id} className={BODY_ROW}>
+                <td className={`${TD_TEXT} py-4`}>
+                  <div className="flex items-center gap-2">
                     <span className="font-semibold text-white">{item.assetTicker}</span>
                     {item.targetReached && targetBadge}
                   </div>
-                  <div className="text-center">
-                    <span className="text-xs text-zinc-500">{item.name}</span>
-                  </div>
+                  <div className="text-xs text-zinc-500">{item.name}</div>
                 </td>
-                <td className="py-4 px-4 text-center">
-                  {typeBadge(item)}
+                <td className={`${TD_TEXT} py-4`}>
+                  <AssetTypeBadge type={item.type} />
                 </td>
-                <td className="py-4 px-4 text-center text-white font-semibold">
+                <td className={`${TD_NUM} py-4 text-white font-semibold`}>
                   {formatCurrency(item.currentPrice)}
                 </td>
-                <td className="py-4 px-4 text-center">
-                  <span className="text-zinc-300">
-                    {item.targetPrice ? formatCurrency(item.targetPrice) : '-'}
-                  </span>
+                <td className={`${TD_NUM} py-4 text-zinc-300`}>
+                  {item.targetPrice ? formatCurrency(item.targetPrice) : '—'}
                 </td>
-                <td className="py-4 px-4 text-center font-semibold">
+                <td className={`${TD_NUM} py-4 font-semibold`}>
                   {item.targetPrice ? (
                     <div className="space-y-2">
                       {formatPercentage(item.priceVsTarget)}
-                      <div className="h-1.5 max-w-35 mx-auto overflow-hidden rounded-full bg-zinc-800">
+                      <div className="ml-auto h-1.5 max-w-35 overflow-hidden rounded-full bg-zinc-800">
                         {progressBar(item)}
                       </div>
                     </div>
                   ) : (
-                    <span className="text-zinc-500 text-sm">Sin objetivo</span>
+                    <span className="text-zinc-500 text-sm font-normal">Sin objetivo</span>
                   )}
                 </td>
-                <td className="py-4 px-4 text-center">
-                  <span className="text-sm text-zinc-400 truncate block max-w-56 mx-auto">
-                    {item.notes || '-'}
+                <td className={`${TD_TEXT} py-4`}>
+                  <span className="text-sm text-zinc-400 truncate block max-w-56">
+                    {item.notes || '—'}
                   </span>
                 </td>
-                <td className="py-4 px-4 text-center">
+                <td className={`${TD_NUM} py-4`}>
                   <div className="inline-block">{renderRowMenu(item)}</div>
                 </td>
               </tr>
@@ -280,7 +266,7 @@ export default function WatchlistTable({ watchlist, onDelete, onEdit }) {
 
       {/* Modal de edición inline */}
       {editingId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
+        <div className="fixed inset-0 m-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
           <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 w-full max-w-md">
             <h3 className="text-xl font-bold text-white mb-4">Editar Watchlist</h3>
             

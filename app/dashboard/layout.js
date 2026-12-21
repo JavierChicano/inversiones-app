@@ -4,6 +4,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useCache } from '@/context/CacheContext';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import DashboardNav from '@/components/dashboard/DashboardNav';
+import { DEFAULT_SKY, localHour, skyColor } from '@/components/home/dialGeometry';
+import { useNowMinute } from '@/lib/hooks/useNow';
 
 const RefreshContext = createContext(null);
 
@@ -33,6 +35,7 @@ export function useHeaderActionSlot() {
 export default function DashboardLayout({ children }) {
   const { isHydrated, token, logout } = useAuth();
   const { invalidateAllDashboardData } = useCache();
+  const now = useNowMinute();
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [headerActionSlot, setHeaderActionSlot] = useState(null);
 
@@ -60,8 +63,14 @@ export default function DashboardLayout({ children }) {
   return (
     <RefreshContext.Provider value={value}>
       <HeaderActionSlotContext.Provider value={headerActionSlot}>
-        <div className="min-h-screen bg-background">
-          <main className="max-w-480 mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* El panel toma el color del cielo a la hora real (`--sky`), como la barra de navegación:
+            lo usan los botones, la pestaña activa y los modales que se abren dentro. */}
+        <div
+          className="sky-tint min-h-screen bg-background"
+          style={{ '--sky': now === null ? DEFAULT_SKY : skyColor(localHour(now)) }}
+        >
+          {/* Por debajo de `lg` deja sitio a la barra de secciones fija abajo (DashboardNav) */}
+          <main className="max-w-480 mx-auto px-4 pt-6 pb-24 sm:px-6 lg:px-8 lg:pb-8">
             <DashboardNav actionSlotRef={setHeaderActionSlot} />
             {children}
           </main>

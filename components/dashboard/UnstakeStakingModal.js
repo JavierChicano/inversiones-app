@@ -2,14 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { CloseIcon } from '@/components/icons';
-import { formatCoin as formatCoinShared } from '@/lib/utils/formatters';
+import { formatPercent, formatQuantity } from '@/lib/utils/formatters';
 import FormError from './FormError';
-
-const formatCoin = (value) => formatCoinShared(value, { maximumFractionDigits: 6 });
-
-function formatPercentage(value) {
-  return `${(Number(value) || 0).toFixed(2)}%`;
-}
 
 function principalOf(position) {
   return Number((Number(position?.amountStaked) || 0).toFixed(8));
@@ -66,7 +60,7 @@ export default function UnstakeStakingModal({ isOpen, onClose, onSubmit, positio
   if (!isOpen || !position) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 m-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
       <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl">
         <div className="flex items-center justify-between border-b border-zinc-800 px-6 py-4">
           <div>
@@ -95,14 +89,14 @@ export default function UnstakeStakingModal({ isOpen, onClose, onSubmit, positio
               <div className="text-right">
                 <p className="text-xs uppercase tracking-wide text-zinc-500">Principal</p>
                 <p className="mt-1 font-semibold text-cyan-300">
-                  {formatCoin(maxAmount)} {position.assetTicker}
+                  {formatQuantity(maxAmount)} {position.assetTicker}
                 </p>
               </div>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-3 text-xs text-zinc-400">
               <div>
                 <span className="text-zinc-500">APY actual:</span>{' '}
-                <span className="text-emerald-300">{formatPercentage(position.manualApy)}</span>
+                <span className="text-emerald-300">{formatPercent(position.manualApy)}</span>
               </div>
               <div>
                 <span className="text-zinc-500">Días en staking:</span>{' '}
@@ -113,13 +107,13 @@ export default function UnstakeStakingModal({ isOpen, onClose, onSubmit, positio
               <div className="flex items-center justify-between">
                 <span className="text-zinc-500">Recompensa acumulada hasta hoy</span>
                 <span className="font-semibold text-emerald-300">
-                  {formatCoin(accruedReward)} {position.assetTicker}
+                  {formatQuantity(accruedReward)} {position.assetTicker}
                 </span>
               </div>
               <div className="mt-1 flex items-center justify-between">
                 <span className="text-zinc-500">Total estimado si cierras la posición</span>
                 <span className="font-semibold text-white">
-                  {formatCoin(maxAmount + accruedReward)} {position.assetTicker}
+                  {formatQuantity(maxAmount + accruedReward)} {position.assetTicker}
                 </span>
               </div>
             </div>
@@ -142,7 +136,7 @@ export default function UnstakeStakingModal({ isOpen, onClose, onSubmit, positio
             />
             {exceedsPrincipal ? (
               <p className="mt-2 text-xs text-red-300">
-                No puedes retirar más que el principal ({formatCoin(maxAmount)} {position.assetTicker}).
+                No puedes retirar más que el principal ({formatQuantity(maxAmount)} {position.assetTicker}).
               </p>
             ) : (
               <p className="mt-2 text-xs text-zinc-500">
@@ -155,13 +149,13 @@ export default function UnstakeStakingModal({ isOpen, onClose, onSubmit, positio
             <div>
               <p className="text-xs uppercase tracking-wide text-zinc-500">Recompensa estimada al cerrar</p>
               <p className="mt-1 font-semibold text-white">
-                {formatCoin(accruedReward)} {position.assetTicker}
+                {formatQuantity(accruedReward)} {position.assetTicker}
               </p>
             </div>
             <div>
               <p className="text-xs uppercase tracking-wide text-zinc-500">APY real estimado</p>
               <p className="mt-1 font-semibold text-white">
-                {position.manualApy ? formatPercentage(position.manualApy) : '0.00%'}
+                {formatPercent(position.manualApy)}
               </p>
             </div>
           </div>

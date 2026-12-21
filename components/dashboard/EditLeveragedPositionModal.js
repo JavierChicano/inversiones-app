@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { CloseIcon } from '@/components/icons';
 import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
-import { formatPrice, toDateTimeLocalValue } from '@/lib/utils/formatters';
+import { formatNumber, formatPrice, toDateTimeLocalValue } from '@/lib/utils/formatters';
 import { DIRECTION_LABELS } from '@/lib/utils/leverage';
 
 const INPUT_CLASS =
@@ -60,13 +60,13 @@ export default function EditLeveragedPositionModal({ isOpen, onClose, onSubmit, 
   if (!isOpen || !position) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" {...backdropProps}>
+    <div className="fixed inset-0 m-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" {...backdropProps}>
       <div className="w-full max-w-xl rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl">
         <div className="flex items-center justify-between border-b border-zinc-800 px-6 py-4">
           <div>
             <h3 className="text-lg font-semibold text-white">Editar posición</h3>
             <p className="text-sm text-zinc-400">
-              {position.assetTicker} · {DIRECTION_LABELS[position.direction] || position.direction} x{position.leverage} · entrada{' '}
+              {position.assetTicker} · {DIRECTION_LABELS[position.direction] || position.direction} x{formatNumber(position.leverage)} · entrada{' '}
               {formatPrice(position.entryPrice)} · liquidación {formatPrice(position.liquidationPrice)}
             </p>
           </div>

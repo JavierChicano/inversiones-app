@@ -5,9 +5,10 @@ import ProfileSummary from '@/components/profile/ProfileSummary';
 import ContributionDisciplineChart from '@/components/profile/ContributionDisciplineChart';
 import ReportsSection from '@/components/profile/ReportsSection';
 import ChangePasswordModal from '@/components/profile/ChangePasswordModal';
-import MarketPreferences from '@/components/profile/MarketPreferences';
+import DisplayPreferences from '@/components/profile/DisplayPreferences';
 import UploadReportModal from '@/components/profile/UploadReportModal';
-import { LockIcon, PlusIcon, RefreshIcon } from '@/components/icons';
+import { LockIcon, RefreshIcon } from '@/components/icons';
+import HeaderAction from '@/components/dashboard/HeaderAction';
 import { useAuth } from '@/context/AuthContext';
 import { useRefresh } from '@/app/dashboard/layout';
 import { useCache } from '@/context/CacheContext';
@@ -165,30 +166,22 @@ export default function ProfilePage() {
 
   return (
     <>
+      {/* Sin cabecera propia: el título lo da la pestaña y la acción principal («Subir informe»)
+          va en la cabecera del panel. Queda la cuenta, con sus dos acciones. */}
+      <HeaderAction label="Subir informe" title="Subir un informe de cartera" onClick={() => setIsUploadModalOpen(true)} />
       <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h2 className="text-xl font-bold text-white">Perfil</h2>
-            <p className="text-zinc-400 text-sm">
-              {user?.name ? `${user.name} · ` : ''}
-              {user?.email}
-            </p>
-          </div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="min-w-0 truncate text-sm text-zinc-400">
+            <span className="text-zinc-200">{user?.name || 'Tu cuenta'}</span>
+            {user?.email ? ` · ${user.email}` : ''}
+          </p>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setIsUploadModalOpen(true)}
-              className="btn-primary rounded-lg gap-1.5 !py-1.5"
-            >
-              <PlusIcon className="w-4 h-4" />
-              Subir informe
-            </button>
-            <button
-              type="button"
               onClick={handleExportData}
               disabled={isExporting}
-              className="btn-secondary rounded-lg gap-1.5 !py-1.5"
+              className="btn-secondary gap-1.5 !py-1.5"
             >
               {isExporting ? <RefreshIcon className="w-4 h-4 animate-spin" /> : <DownloadIcon />}
               {isExporting ? 'Exportando...' : 'Exportar datos'}
@@ -196,7 +189,7 @@ export default function ProfilePage() {
             <button
               type="button"
               onClick={() => setIsPasswordModalOpen(true)}
-              className="btn-secondary rounded-lg gap-1.5 !py-1.5"
+              className="btn-secondary gap-1.5 !py-1.5"
             >
               <LockIcon className="w-4 h-4" />
               Cambiar contraseña
@@ -243,10 +236,10 @@ export default function ProfilePage() {
 
         <Section
           id="mercados"
-          title="Mercados en la barra superior"
-          description="Elige de qué mercados quieres ver el estado y el horario en la barra de navegación: todos, solo algunos o ninguno. Se guarda en tu cuenta."
+          title="Preferencias"
+          description="Qué mercados ves en la barra superior y en qué moneda se muestran tu cartera y tus resultados."
         >
-          <MarketPreferences />
+          <DisplayPreferences />
         </Section>
       </div>
 

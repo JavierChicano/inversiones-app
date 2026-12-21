@@ -34,11 +34,18 @@ const HOUR_LABELS = [0, 3, 6, 9, 12, 15, 18, 21].map((hour) => {
   return { hour, x, y };
 });
 
-/** Pulso de la app: una marca cada 20 minutos (refresco de precios); la de cada hora, más larga */
-const PULSE_TICKS = Array.from({ length: 72 }, (_, i) => {
-  const hourly = i % 3 === 0;
-  const [x1, y1] = polar(PULSE_RADIUS - 3, i * 5);
-  const [x2, y2] = polar(PULSE_RADIUS + (hourly ? 4 : 1), i * 5);
+/**
+ * Pulso de la app, al ritmo del cron (cloudflare/cron-worker): una marca cada 5 minutos, cuando se
+ * refrescan los precios, y la de cada hora, cuando además se guarda la foto de la cartera, más
+ * larga y más clara. 288 marcas en el día, una cada 1,25°.
+ */
+const PULSE_MINUTES = 5;
+const PULSE_PER_HOUR = 60 / PULSE_MINUTES;
+const PULSE_TICKS = Array.from({ length: 24 * PULSE_PER_HOUR }, (_, i) => {
+  const hourly = i % PULSE_PER_HOUR === 0;
+  const angle = (i * 360) / (24 * PULSE_PER_HOUR);
+  const [x1, y1] = polar(PULSE_RADIUS - (hourly ? 3 : 1.5), angle);
+  const [x2, y2] = polar(PULSE_RADIUS + (hourly ? 4 : 1.5), angle);
   return { i, hourly, x1, y1, x2, y2 };
 });
 
@@ -235,8 +242,8 @@ export default function MarketDial({
               y1={tick.y1}
               x2={tick.x2}
               y2={tick.y2}
-              className={tick.hourly ? 'stroke-zinc-500' : 'stroke-zinc-700'}
-              strokeWidth="1"
+              className={tick.hourly ? 'stroke-zinc-500' : 'stroke-zinc-700/80'}
+              strokeWidth={tick.hourly ? 1 : 0.75}
               strokeLinecap="round"
             />
           ))}

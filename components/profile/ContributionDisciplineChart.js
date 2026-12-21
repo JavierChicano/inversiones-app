@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import * as echarts from '@/lib/charts/echarts';
-import { formatCurrency, formatMonthYear } from '@/lib/utils/formatters';
+import { formatCurrency, formatMonthYear, formatPercent } from '@/lib/utils/formatters';
 import { usePrivacy } from '@/context/PrivacyContext';
 import Amount from '@/components/Amount';
 
@@ -109,7 +109,7 @@ export default function ContributionDisciplineChart({ data, loading, error }) {
         axisLine: { lineStyle: { color: '#3f3f46' } },
         axisLabel: {
           color: '#a1a1aa',
-          formatter: (value) => (hidden ? MASK : `€${value.toLocaleString('es-ES')}`),
+          formatter: (value) => (hidden ? MASK : formatCurrency(value, 'EUR', { decimals: 0 })),
         },
         splitLine: { lineStyle: { color: '#27272a' } },
       },
@@ -213,7 +213,7 @@ export default function ContributionDisciplineChart({ data, loading, error }) {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-3">
           <div className="text-xs uppercase tracking-wide text-zinc-500 mb-1">Disciplina</div>
-          <div className={`text-lg font-bold ${disciplineColor(rate)}`}>{rate.toFixed(0)}%</div>
+          <div className={`text-lg font-bold ${disciplineColor(rate)}`}>{formatPercent(rate, 0)}</div>
           <div className="mt-2 h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
             <div
               className={`h-full rounded-full ${disciplineBarColor(rate)} transition-all`}

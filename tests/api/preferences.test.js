@@ -63,6 +63,37 @@ describe('PATCH /api/profile/preferences', () => {
     expect(rows[0].navbar_markets).toBeNull();
   });
 
+  test('guarda la moneda principal sin tocar los mercados (y al revés)', async () => {
+    const { user, authHeaders } = await createTestUser();
+    await save(authHeaders, { navbarMarkets: ['madrid'] });
+
+    const usd = await save(authHeaders, { currencyPreference: 'USD' });
+    expect(usd.status).toBe(200);
+    expect(usd.json.user).toMatchObject({ currencyPreference: 'USD', navbarMarkets: ['madrid'] });
+
+    const markets = await save(authHeaders, { navbarMarkets: ['crypto'] });
+    expect(markets.json.user).toMatchObject({ currencyPreference: 'USD', navbarMarkets: ['crypto'] });
+
+    const both = await save(authHeaders, { currencyPreference: 'EUR', navbarMarkets: null });
+    expect(both.json.user).toMatchObject({ currencyPreference: 'EUR', navbarMarkets: null });
+
+    const rows = await query('SELECT currency_preference, navbar_markets FROM users WHERE id = ?', [user.id]);
+    expect(rows[0]).toMatchObject({ currency_preference: 'EUR', navbar_markets: null });
+  });
+
+  test('rechaza monedas que no son EUR ni USD', async () => {
+    const { user, authHeaders } = await createTestUser();
+
+    for (const currencyPreference of ['GBP', 'eur', null, 1]) {
+      const { status, json } = await save(authHeaders, { currencyPreference });
+      expect(status).toBe(400);
+      expect(json.error).toBe('La moneda principal debe ser EUR o USD');
+    }
+
+    const rows = await query('SELECT currency_preference FROM users WHERE id = ?', [user.id]);
+    expect(rows[0].currency_preference).toBe('EUR');
+  });
+
   test('solo cambia las preferencias del propio usuario', async () => {
     const first = await createTestUser();
     const second = await createTestUser();
@@ -94,6 +125,19 @@ describe('preferencias en la sesión', () => {
       body: { email: 'mercados@test.com', password: 'secret123' },
     });
     expect(logged.json.user.navbarMarkets).toEqual(['tokyo', 'crypto']);
+  });
+
+  test('la moneda principal es EUR salvo que se haya elegido USD', async () => {
+    const { user, authHeaders } = await createTestUser();
+    const currencyOf = async () => (await call(verifyGet, '/api/auth/verify', { headers: authHeaders })).json.user.currencyPreference;
+
+    expect(await currencyOf()).toBe('EUR');
+
+    await query('UPDATE users SET currency_preference = NULL WHERE id = ?', [user.id]);
+    expect(await currencyOf()).toBe('EUR');
+
+    await query("UPDATE users SET currency_preference = 'USD' WHERE id = ?", [user.id]);
+    expect(await currencyOf()).toBe('USD');
   });
 
   test('un valor guardado ilegible o con ids retirados no rompe la sesión', async () => {

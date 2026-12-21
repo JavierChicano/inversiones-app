@@ -82,7 +82,7 @@ export default function QuickAddTransaction({ onTransactionAdded }) {
 
       {isOpen && (
         <div 
-          className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+          className="fixed inset-0 m-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4"
           {...backdropProps}
         >
           <div 
@@ -232,14 +232,14 @@ export default function QuickAddTransaction({ onTransactionAdded }) {
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
-                  className="btn-secondary flex-1 rounded-lg"
+                  className="btn-secondary flex-1"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="btn-primary flex-1 rounded-lg"
+                  className="btn-primary flex-1"
                 >
                   {loading ? 'Guardando...' : 'Agregar'}
                 </button>

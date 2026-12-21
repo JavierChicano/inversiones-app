@@ -212,7 +212,7 @@ export default function HomeHero({ children }) {
             <p className="mt-4 flex gap-3 px-2 text-[13px] leading-relaxed text-zinc-500">
               <PulseMark className="mt-1 h-3 w-5 shrink-0 text-zinc-500" />
               <span>
-                El anillo interior es la app: refresca precios cada 20 minutos y guarda una foto de tu cartera
+                El anillo interior es la app: refresca precios cada 5 minutos y guarda una foto de tu cartera
                 cada hora.
               </span>
             </p>
@@ -236,11 +236,12 @@ function Arrow({ className }) {
   );
 }
 
-/** Miniatura de las marcas del anillo interior del reloj */
+/** Miniatura de las marcas del anillo interior del reloj: la de la hora, larga; las de 5 minutos, cortas */
 function PulseMark({ className }) {
   return (
     <svg viewBox="0 0 20 12" fill="none" className={className} aria-hidden="true">
-      <path d="M2 1v10M7 4v7M12 4v7M17 1v10" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+      <path d="M2 1v10M18 1v10" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+      <path d="M5.2 6v5M8.4 6v5M11.6 6v5M14.8 6v5" stroke="currentColor" strokeWidth="1" strokeLinecap="round" opacity="0.7" />
     </svg>
   );
 }

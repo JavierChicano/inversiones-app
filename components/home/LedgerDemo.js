@@ -2,6 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEMO_OPERATIONS, DEMO_OPERATION_IDS, computeDemo, toggleDemoOperation } from '@/lib/utils/demoLedger';
+import {
+  formatPercent,
+  formatPrice,
+  formatQuantity,
+  formatRate,
+  formatSignedCurrency,
+  formatSignedPercent,
+  formatUsd,
+} from '@/lib/utils/formatters';
 import EnterLink from './EnterLink';
 
 /**
@@ -14,31 +23,16 @@ const ASSETS = [
   { ticker: 'BTC', color: '#ca8a04' },
 ];
 
-// Formato español para toda la demostración: "2.620,00 $", "+14,8 %". El símbolo corto del dólar
-// es el mismo que usan los textos del cuaderno.
-const moneyFormat = (currency) =>
-  new Intl.NumberFormat('es-ES', {
-    style: 'currency',
-    currency,
-    currencyDisplay: 'narrowSymbol',
-    useGrouping: 'always',
-  });
-const usdFormat = moneyFormat('USD');
-const eurFormat = moneyFormat('EUR');
-const decimalFormat = (digits) =>
-  new Intl.NumberFormat('es-ES', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-const oneDecimal = decimalFormat(1);
-const twoDecimals = decimalFormat(2);
-const quantityFormat = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
-
-const sign = (value) => (value > 0 ? '+' : '');
-const usd = (value) => usdFormat.format(value);
-const signedUsd = (value) => `${sign(value)}${usdFormat.format(value)}`;
-const signedEur = (value) => `${sign(value)}${eurFormat.format(value)}`;
-const percent = (value) => `${Math.round(value)} %`;
-const signedPercent = (value) => `${sign(value)}${oneDecimal.format(value)} %`;
-const rate = (value) => twoDecimals.format(value);
-const amount = (value) => quantityFormat.format(value);
+// Mismo formato que la app (lib/utils/formatters): "2.620,00 $", "+14,8 %", "−3,2 %". La demo
+// va en dólares, como los textos del cuaderno.
+const usd = (value) => formatUsd(value);
+const signedUsd = (value) => formatSignedCurrency(value, 'USD');
+const signedEur = (value) => formatSignedCurrency(value, 'EUR');
+const percent = (value) => formatPercent(value, 0);
+const signedPercent = (value) => formatSignedPercent(value, 1);
+const rate = (value) => formatRate(value, 2);
+/** Cantidad de un activo, con todos sus decimales (sin ",00" en las enteras) */
+const amount = (value) => formatQuantity(value, { minimumFractionDigits: 0 });
 const gainClass = (value) => (value >= 0 ? 'text-profit' : 'text-loss');
 
 /**
@@ -483,7 +477,7 @@ function LiquidationTrack({ liquidation, entry, current }) {
   const min = liquidation - padding;
   const max = Math.max(entry, current) + padding;
   const position = (price) => `${((price - min) / (max - min)) * 100}%`;
-  const price = (value) => `${amount(value)} $`;
+  const price = (value) => formatPrice(value);
 
   return (
     <div

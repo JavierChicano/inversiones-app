@@ -111,10 +111,11 @@ describe('motor de cartera: posiciones sin precio', () => {
 });
 
 describe('mensajes y validación', () => {
-  test('formatCoverageQuantity recorta ceros y conserva hasta 8 decimales', () => {
+  test('formatCoverageQuantity: formato español, recorta ceros y conserva hasta 8 decimales', () => {
     expect(formatCoverageQuantity(10)).toBe('10');
-    expect(formatCoverageQuantity(0.5)).toBe('0.5');
-    expect(formatCoverageQuantity(0.12345678)).toBe('0.12345678');
+    expect(formatCoverageQuantity(0.5)).toBe('0,5');
+    expect(formatCoverageQuantity(0.12345678)).toBe('0,12345678');
+    expect(formatCoverageQuantity(1234.5)).toBe('1.234,5');
     expect(formatCoverageQuantity(2.0000000001)).toBe('2');
     expect(formatCoverageQuantity(0)).toBe('0');
     expect(formatCoverageQuantity(NaN)).toBe('0');

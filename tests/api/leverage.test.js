@@ -121,6 +121,8 @@ describe('GET /api/leverage', () => {
     const { status, json } = await call(getLeverage, '/api/leverage', { headers: authHeaders });
     expect(status).toBe(200);
     expect(json.config.liquidationLevel).toBe(0.5);
+    // Tipo EUR/USD con el que la página enseña los importes en euros
+    expect(json.exchangeRate).toEqual({ eurUsd: 1.25 });
 
     expect(json.openPositions).toHaveLength(1);
     const [openRow] = json.openPositions;

@@ -66,7 +66,7 @@ export default function AddWatchlistModal({ isOpen, onClose, onAdd, existingAsse
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
+    <div className="fixed inset-0 m-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
       <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 w-full max-w-md relative">
         <button
           onClick={handleClose}

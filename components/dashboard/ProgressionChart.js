@@ -4,8 +4,16 @@ import { useEffect, useRef, useState, useMemo } from 'react';
 import * as echarts from '@/lib/charts/echarts';
 import { useCache } from '@/context/CacheContext';
 import { usePrivacy } from '@/context/PrivacyContext';
+import { useMainCurrency } from '@/lib/hooks/useMainCurrency';
 import ProgressionChartSkeleton from '@/components/dashboard/ProgressionChartSkeleton';
 import Amount from '@/components/Amount';
+import {
+  formatCurrency,
+  formatPrice,
+  formatQuantity,
+  formatSignedCurrency,
+  formatSignedPercent,
+} from '@/lib/utils/formatters';
 import {
   DAY_MS,
   DEFAULT_PROGRESSION_RANGE,
@@ -84,8 +92,9 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
   const customRangeQueryKey =
     timeRange === 'custom' ? `${customRange.from || ''}|${customRange.to || ''}` : '';
 
-  // Calcular tasa de conversión de USD a EUR
-  const usdToEur = 1 / exchangeRate;
+  // La serie llega en USD; se pinta en la moneda principal (Perfil). `exchangeRate` = USD por EUR.
+  const { currency } = useMainCurrency();
+  const usdToMain = currency === 'USD' || !(exchangeRate > 0) ? 1 : 1 / exchangeRate;
 
   // Si la página entrega una serie nueva sin remontar el gráfico, solo sustituye a la mostrada
   // cuando se está viendo el rango por defecto (el que trae la página); con otro rango elegido
@@ -212,10 +221,10 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
         return {
           ts: parsedDate.getTime(),
           date: parsedDate,
-          value: Number.isFinite(item.value) ? item.value * usdToEur : null,
-          invested: Number.isFinite(item.invested) ? item.invested * usdToEur : null,
+          value: Number.isFinite(item.value) ? item.value * usdToMain : null,
+          invested: Number.isFinite(item.invested) ? item.invested * usdToMain : null,
           // P&L realizado acumulado (ventas) hasta ese punto; si el servidor no lo envía, 0
-          realized: Number.isFinite(item.realizedGain) ? item.realizedGain * usdToEur : 0,
+          realized: Number.isFinite(item.realizedGain) ? item.realizedGain * usdToMain : 0,
         };
       })
       .filter((item) => Number.isFinite(item.ts))
@@ -425,7 +434,7 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
         : currentRangeLabel[timeRange] || 'Últimos 30 días';
 
     return { dates, values, invested, transactionMarks, performance, rangeLabel };
-  }, [seriesData, seriesTransactions, timeRange, usdToEur, customRange]);
+  }, [seriesData, seriesTransactions, timeRange, usdToMain, customRange]);
 
   useEffect(() => {
     if (!chartRef.current || filteredData.dates.length === 0) return;
@@ -448,12 +457,8 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
           params.forEach((param) => {
             // Solo mostrar si hay valor (no null)
             if (param.value !== null && param.value !== undefined) {
-              const value = param.value.toLocaleString('es-ES', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              });
               // En modo privacidad no se enseñan importes (el tooltip no pasa por <Amount>)
-              result += `${param.marker} ${param.seriesName}: ${hidden ? MASK : `€${value}`}<br/>`;
+              result += `${param.marker} ${param.seriesName}: ${hidden ? MASK : formatCurrency(param.value, currency)}<br/>`;
             }
           });
           return result;
@@ -514,7 +519,7 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
         },
         axisLabel: {
           color: '#a1a1aa',
-          formatter: (value) => (hidden ? MASK : `€${value.toLocaleString('es-ES')}`),
+          formatter: (value) => (hidden ? MASK : formatCurrency(value, currency, { decimals: 0 })),
         },
         splitLine: {
           lineStyle: {
@@ -576,7 +581,7 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
                     const lines = [];
                     mark.transactions.forEach(tx => {
                       const icon = tx.type === 'BUY' ? '💚' : '🔴';
-                      lines.push(`${icon} ${tx.ticker}: ${hidden ? MASK : tx.quantity.toFixed(2)} - $${tx.pricePerUnit.toFixed(2)}`);
+                      lines.push(`${icon} ${tx.ticker}: ${hidden ? MASK : formatQuantity(tx.quantity)} - ${formatPrice(tx.pricePerUnit)}`);
                     });
                     return lines.join('\n');
                   },
@@ -621,7 +626,7 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
       window.removeEventListener('resize', handleResize);
       chart.dispose();
     };
-  }, [filteredData, showTransactionMarks, hidden]); // Datos, toggle de burbujas y modo privacidad
+  }, [filteredData, showTransactionMarks, hidden, currency]); // Datos, toggle de burbujas, modo privacidad y moneda
 
   const periodPerformance = filteredData.performance;
   return (
@@ -641,20 +646,15 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
                   periodPerformance.netGain >= 0 ? 'text-emerald-300' : 'text-rose-300'
                 }`}
               >
-                {periodPerformance.netGainPct !== null
-                  ? `${periodPerformance.netGainPct >= 0 ? '+' : ''}${periodPerformance.netGainPct.toFixed(2)}%`
-                  : 'N/D'}{' '}
+                {periodPerformance.netGainPct !== null ? formatSignedPercent(periodPerformance.netGainPct) : 'N/D'}{' '}
                 <Amount className="text-sm text-zinc-300 font-semibold">
-                  ({periodPerformance.netGain >= 0 ? '+' : '-'}
-                  €{Math.abs(periodPerformance.netGain).toLocaleString('es-ES', { maximumFractionDigits: 2 })})
+                  ({formatSignedCurrency(periodPerformance.netGain, currency)})
                 </Amount>
               </p>
               <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
                 Incluye lo realizado con ventas.{' '}
                 {periodPerformance.capitalChange >= 0 ? 'Excluye aportes netos de ' : 'Excluye retiradas netas de '}
-                <Amount>
-                  €{Math.abs(periodPerformance.capitalChange).toLocaleString('es-ES', { maximumFractionDigits: 2 })}
-                </Amount>
+                <Amount>{formatCurrency(Math.abs(periodPerformance.capitalChange), currency)}</Amount>
               </p>
             </div>
           ) : (

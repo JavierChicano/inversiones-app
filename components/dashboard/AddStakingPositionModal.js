@@ -2,11 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import { CloseIcon, PlusIcon } from '@/components/icons';
-import { formatCoin as formatCoinShared } from '@/lib/utils/formatters';
+import { formatPercent, formatQuantity } from '@/lib/utils/formatters';
 import { todayInputValue } from '@/lib/hooks/formHelpers';
 import FormError from './FormError';
-
-const formatCoin = (value) => formatCoinShared(value, { maximumFractionDigits: 6 });
 
 function initialForm() {
   return {
@@ -99,7 +97,7 @@ export default function AddStakingPositionModal({ isOpen, onClose, onSubmit, ass
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 m-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
       <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl">
         <div className="flex items-center justify-between border-b border-zinc-800 px-6 py-4">
           <div>
@@ -145,9 +143,9 @@ export default function AddStakingPositionModal({ isOpen, onClose, onSubmit, ass
             </select>
             {formData.assetTicker && (
               <p className="mt-2 text-xs text-zinc-400">
-                Disponible: <span className="font-medium text-cyan-300">{formatCoin(maxAvailable)} {formData.assetTicker}</span>
+                Disponible: <span className="font-medium text-cyan-300">{formatQuantity(maxAvailable)} {formData.assetTicker}</span>
                 {alreadyStaked > 0 && (
-                  <span className="text-zinc-500"> · ya en staking: {formatCoin(alreadyStaked)} {formData.assetTicker}</span>
+                  <span className="text-zinc-500"> · ya en staking: {formatQuantity(alreadyStaked)} {formData.assetTicker}</span>
                 )}
               </p>
             )}
@@ -172,7 +170,7 @@ export default function AddStakingPositionModal({ isOpen, onClose, onSubmit, ass
               <div className="mt-3 space-y-2">
                 <div className="flex items-center justify-between text-xs text-zinc-400">
                   <span>Seleccionar por porcentaje</span>
-                  <span className="font-medium text-cyan-300">{sliderPercent.toFixed(0)}%</span>
+                  <span className="font-medium text-cyan-300">{formatPercent(sliderPercent, 0)}</span>
                 </div>
                 <input
                   type="range"
@@ -185,8 +183,8 @@ export default function AddStakingPositionModal({ isOpen, onClose, onSubmit, ass
                   className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-zinc-700 accent-cyan-500 disabled:cursor-not-allowed disabled:opacity-50"
                 />
                 <div className="flex justify-between text-[11px] text-zinc-500">
-                  <span>0%</span>
-                  <span>100%</span>
+                  <span>{formatPercent(0, 0)}</span>
+                  <span>{formatPercent(100, 0)}</span>
                 </div>
               </div>
               {cannotStakeSelectedAsset && (
@@ -196,7 +194,7 @@ export default function AddStakingPositionModal({ isOpen, onClose, onSubmit, ass
               )}
               {exceedsAvailable && (
                 <p className="mt-2 text-xs text-red-300">
-                  La cantidad supera tu balance disponible ({formatCoin(maxAvailable)} {formData.assetTicker}).
+                  La cantidad supera tu balance disponible ({formatQuantity(maxAvailable)} {formData.assetTicker}).
                 </p>
               )}
             </div>

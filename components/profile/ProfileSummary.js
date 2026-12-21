@@ -1,15 +1,16 @@
 'use client';
 
 import { TrendingUpIcon, CashIcon, ChartIcon, LeverageIcon } from '@/components/icons';
-import { formatCurrency, formatSignedCurrency } from '@/lib/utils/formatters';
+import { formatCurrency, formatSignedCurrency, formatSignedPercent } from '@/lib/utils/formatters';
 import Amount from '@/components/Amount';
+import { useMainCurrency } from '@/lib/hooks/useMainCurrency';
 
 const TONE = {
   green: 'bg-green-500/10 text-green-500 border-green-500/20',
   red: 'bg-red-500/10 text-red-500 border-red-500/20',
 };
 
-function SummaryTile({ title, value, hint, icon }) {
+function SummaryTile({ title, value, currency, hint, icon }) {
   const tone = value >= 0 ? 'green' : 'red';
 
   return (
@@ -18,7 +19,7 @@ function SummaryTile({ title, value, hint, icon }) {
       <div className="min-w-0">
         <div className="text-xs uppercase tracking-wide text-zinc-500">{title}</div>
         <div className={`text-lg font-bold leading-tight ${value >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-          <Amount>{formatSignedCurrency(value)}</Amount>
+          <Amount>{formatSignedCurrency(value, currency)}</Amount>
         </div>
         {/* Sin truncar: el desglose puede ocupar dos líneas en las tarjetas estrechas */}
         <div className="text-xs leading-4 text-zinc-500"><Amount>{hint}</Amount></div>
@@ -43,9 +44,12 @@ function SkeletonTile() {
 /**
  * Resumen general del perfil: resultado neto total, P&L realizado, P&L latente y P&L apalancado.
  * Recibe `stats` y `leverage` de /api/dashboard/stats. El contado y los CFD se suman en los
- * tres primeros indicadores; el cuarto aísla la parte apalancada.
+ * tres primeros indicadores; el cuarto aísla la parte apalancada. Las cifras van en la moneda
+ * principal (Perfil) y la otra moneda, como pista, en la primera tarjeta.
  */
 export default function ProfileSummary({ stats, leverage, loading, error }) {
+  const { currency, secondary, pick, pickSecondary } = useMainCurrency();
+
   if (loading) {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
@@ -74,58 +78,57 @@ export default function ProfileSummary({ stats, leverage, loading, error }) {
   }
 
   const lev = leverage || {};
-  const levRealizedEur = lev.realizedNetPnl?.eur ?? 0;
-  const levRealizedUsd = lev.realizedNetPnl?.usd ?? 0;
-  const levLatentEur = lev.unrealizedNetPnl?.eur ?? 0;
-  const levLatentUsd = lev.unrealizedNetPnl?.usd ?? 0;
-  const levMarginEur = lev.marginInvested?.eur ?? 0;
+  const levRealized = pick(lev.realizedNetPnl);
+  const levLatent = pick(lev.unrealizedNetPnl);
   const hasLeverage = (lev.openCount || 0) > 0 || (lev.closedCount || 0) > 0;
 
-  const spotRealizedEur = stats.netTotal?.eur ?? 0;
-  const spotRealizedUsd = stats.netTotal?.usd ?? 0;
-  const spotLatentEur = (stats.portfolioTotal?.eur ?? 0) - (stats.invested?.eur ?? 0);
-  const spotLatentUsd = (stats.portfolioTotal?.usd ?? 0) - (stats.invested?.usd ?? 0);
+  const spotRealized = pick(stats.netTotal);
+  const spotLatent = pick(stats.portfolioTotal) - pick(stats.invested);
 
-  const realizedEur = spotRealizedEur + levRealizedEur;
-  const realizedUsd = spotRealizedUsd + levRealizedUsd;
-  const latentEur = spotLatentEur + levLatentEur;
-  const latentUsd = spotLatentUsd + levLatentUsd;
-  const totalEur = realizedEur + latentEur;
-  const totalUsd = realizedUsd + latentUsd;
+  const realized = spotRealized + levRealized;
+  const latent = spotLatent + levLatent;
+  const total = realized + latent;
+  // La otra moneda, como referencia en la primera tarjeta
+  const totalSecondary =
+    pickSecondary(stats.netTotal) + pickSecondary(lev.realizedNetPnl) +
+    pickSecondary(stats.portfolioTotal) - pickSecondary(stats.invested) + pickSecondary(lev.unrealizedNetPnl);
 
-  const investedUsd = (stats.invested?.usd ?? 0) + (lev.marginInvested?.usd ?? 0);
-  const latentPercent = investedUsd > 0 ? (latentUsd / investedUsd) * 100 : 0;
-  const investedEur = (stats.invested?.eur ?? 0) + levMarginEur;
+  const invested = pick(stats.invested) + pick(lev.marginInvested);
+  const latentPercent = invested > 0 ? (latent / invested) * 100 : 0;
 
   return (
     <div className={`grid grid-cols-1 md:grid-cols-2 gap-3 ${hasLeverage ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
       <SummaryTile
         title="Resultado neto total"
-        value={totalEur}
-        hint={`${formatSignedCurrency(totalUsd, 'USD')} · realizado + latente${hasLeverage ? ' · contado + CFD' : ''}`}
+        value={total}
+        currency={currency}
+        hint={`${formatSignedCurrency(totalSecondary, secondary)} · realizado + latente${hasLeverage ? ' · contado + CFD' : ''}`}
         icon={<TrendingUpIcon className="w-5 h-5" />}
       />
       <SummaryTile
         title="P&L realizado"
-        value={realizedEur}
+        value={realized}
+        currency={currency}
         hint={
           hasLeverage
-            ? `${stats.closedPositions || 0} ventas ${formatSignedCurrency(spotRealizedEur)} · ${lev.closedCount || 0} CFD ${formatSignedCurrency(levRealizedEur)}`
-            : `${formatSignedCurrency(realizedUsd, 'USD')} · ${stats.closedPositions || 0} ventas`
+            ? `${stats.closedPositions || 0} ventas ${formatSignedCurrency(spotRealized, currency)} · ${lev.closedCount || 0} CFD ${formatSignedCurrency(levRealized, currency)}`
+            : `${formatSignedCurrency(pickSecondary(stats.netTotal), secondary)} · ${stats.closedPositions || 0} ventas`
         }
         icon={<CashIcon className="w-5 h-5" />}
       />
       <SummaryTile
         title="P&L latente"
-        value={latentEur}
-        hint={`${latentPercent >= 0 ? '+' : ''}${latentPercent.toFixed(2)}% sobre ${formatCurrency(investedEur)} ${hasLeverage ? 'invertidos + garantía' : 'invertidos'}`}
+        value={latent}
+        currency={currency}
+        hint={`${formatSignedPercent(latentPercent)} sobre ${formatCurrency(invested, currency)} ${hasLeverage ? 'invertidos + garantía' : 'invertidos'}`}
         icon={<ChartIcon className="w-5 h-5" />}
       />
       {hasLeverage && (
         <SummaryTile
           title="P&L apalancado (CFD)"
-          value={levRealizedEur + levLatentEur}
-          hint={`Realizado ${formatSignedCurrency(levRealizedEur)} · latente ${formatSignedCurrency(levLatentEur)} · ${lev.openCount || 0} abiertas`}
+          value={levRealized + levLatent}
+          currency={currency}
+          hint={`Realizado ${formatSignedCurrency(levRealized, currency)} · latente ${formatSignedCurrency(levLatent, currency)} · ${lev.openCount || 0} abiertas`}
           icon={<LeverageIcon className="w-5 h-5" />}
         />
       )}
