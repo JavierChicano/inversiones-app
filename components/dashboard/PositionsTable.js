@@ -232,7 +232,7 @@ export default function PositionsTable({ data, eurUsd }) {
               <th className={TH_NUM}>Precio actual</th>
               <th className={TH_NUM}>Valor</th>
               <th className={TH_NUM}>Resultado</th>
-              <th className={TH_NUM}>%</th>
+              <th className={TH_NUM}>ROI</th>
               <th className={TH_NUM}>Desde</th>
             </tr>
           </thead>

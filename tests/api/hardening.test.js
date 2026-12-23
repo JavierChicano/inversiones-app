@@ -521,7 +521,7 @@ describe('refresco de precios', () => {
       { ticker: 'EURUSD', type: 'FIAT', currentPrice: 1.1 },
     ]);
     const { user } = await createTestUser();
-    await db.insert(watchlist).values({ userId: user.id, assetTicker: 'MSFT', targetPrice: 5, addedAt: new Date() });
+    await db.insert(watchlist).values({ userId: user.id, assetTicker: 'MSFT', sellPrice: 5, addedAt: new Date() });
     fetchMock = installFetchMock([priceRoute, forexRoute]);
 
     const result = await refreshAssetsForUsers({ userIds: [user.id], now: T0 });

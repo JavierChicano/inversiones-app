@@ -6,12 +6,11 @@ import { useCache } from "@/context/CacheContext";
 import CurrencyExchangesTable from "@/components/dashboard/CurrencyExchangesTable";
 import QuickAddCurrencyExchange from "@/components/dashboard/QuickAddCurrencyExchange";
 import EditCurrencyExchangeModal from "@/components/dashboard/EditCurrencyExchangeModal";
-import StatsCard from "@/components/dashboard/StatsCard";
-import Amount from "@/components/Amount";
-import { CurrencyIcon, TrendingUpIcon, TrendingDownIcon, ChartIcon } from "@/components/icons";
+import DeleteConfirmModal from "@/components/dashboard/DeleteConfirmModal";
+import CurrencySummary from "@/components/dashboard/CurrencySummary";
 import { calculateCurrencyExchangeMetrics } from "@/lib/utils/currencyExchangeMetrics";
 import { readApiError } from "@/lib/hooks/formHelpers";
-import { formatCurrency, formatPercent, formatRate, formatSignedCurrency } from "@/lib/utils/formatters";
+import { formatDate } from "@/lib/utils/formatters";
 
 export default function DivisasPage() {
   const { token } = useAuth();
@@ -23,6 +22,7 @@ export default function DivisasPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [editModalData, setEditModalData] = useState(null);
+  const [deleting, setDeleting] = useState(null);
 
   const fetchExchanges = useCallback(async (skipCache = false) => {
     if (!token) return;
@@ -75,26 +75,18 @@ export default function DivisasPage() {
   };
 
   const handleDelete = async (id) => {
-    if (!confirm("¿Estás seguro de eliminar este cambio de divisa?")) {
-      return;
+    const response = await fetch(`/api/currency-exchanges/${id}`, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(await readApiError(response, "No se pudo borrar el cambio de divisa"));
     }
 
-    try {
-      const response = await fetch(`/api/currency-exchanges/${id}`, {
-        method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error(await readApiError(response, "Error al eliminar cambio de divisa"));
-      }
-
-      await handleExchangesChanged();
-    } catch (err) {
-      alert(err.message);
-    }
+    await handleExchangesChanged();
   };
 
   const handleEdit = (exchange) => {
@@ -112,115 +104,22 @@ export default function DivisasPage() {
     );
   }
 
-    const exchangeMetrics = currentRates
-      ? calculateCurrencyExchangeMetrics(exchanges, currentRates.eurToUsd)
-      : null;
+  const exchangeMetrics = currentRates
+    ? calculateCurrencyExchangeMetrics(exchanges, currentRates.eurToUsd)
+    : null;
 
   return (
     <div className="space-y-6">
       {/* Sin cabecera propia: el título lo da la pestaña y «Actualizar» (el de la cabecera del
           panel) recarga también los cambios */}
 
-      {/* Stats Cards */}
-      {summary && currentRates && exchangeMetrics && (() => {
-        const totalOperations = summary.eurToUsd.count + summary.usdToEur.count;
-        const realizedCount = summary.usdToEur.count;
-        const openCount = summary.eurToUsd.count;
-        const pendingEur = Math.max(exchangeMetrics.summary.investedEur - exchangeMetrics.summary.recoveredEur, 0);
-        const recoveryWidth = Math.max(0, Math.min(exchangeMetrics.summary.recoveryRate, 100));
-
-        return (
-          <>
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
-              <StatsCard
-                title="NETO"
-                value={formatSignedCurrency(exchangeMetrics.summary.totalNetEur)}
-                subValue={`Abierto: ${formatSignedCurrency(exchangeMetrics.summary.openUnrealizedEur)} · Realizado: ${formatSignedCurrency(exchangeMetrics.summary.realizedNetEur)}`}
-                sensitive
-                icon={<CurrencyIcon className="w-5 h-5" />}
-                color={exchangeMetrics.summary.totalNetEur >= 0 ? "green" : "red"}
-                valueClassName={exchangeMetrics.summary.totalNetEur >= 0 ? "text-green-400" : "text-red-400"}
-              />
-              <StatsCard
-                title="Operaciones"
-                value={`${totalOperations} operaciones`}
-                subValue={`${openCount} EUR→USD · ${realizedCount} USD→EUR`}
-                icon={<CurrencyIcon className="w-5 h-5" />}
-                color="green"
-              />
-              <StatsCard
-                title="Tipo Actual EUR/USD"
-                value={formatRate(currentRates.eurToUsd)}
-                subValue={`USD/EUR: ${formatRate(currentRates.usdToEur)}`}
-                icon={<CurrencyIcon className="w-5 h-5" />}
-                color="blue"
-              />
-
-              <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6 xl:col-span-2">
-                <h3 className="text-zinc-400 text-sm font-medium mb-4">Balance Divisas</h3>
-                <div className="grid grid-cols-2 gap-6">
-                  <div>
-                    <div className="text-zinc-400 text-sm font-medium mb-2">📥 Invertido</div>
-                    <div className="text-2xl lg:text-3xl font-bold text-blue-400">
-                      <Amount>{formatCurrency(exchangeMetrics.summary.investedEur)}</Amount>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-zinc-400 text-sm font-medium mb-2">📤 Recuperado</div>
-                    <div className="text-2xl lg:text-3xl font-bold text-orange-400">
-                      <Amount>{formatCurrency(exchangeMetrics.summary.recoveredEur)}</Amount>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-5 space-y-2">
-                  <div className="flex items-center justify-between text-xs text-zinc-500">
-                    <span>Recuperación del capital</span>
-                    <span>{formatPercent(exchangeMetrics.summary.recoveryRate)}</span>
-                  </div>
-                  <div className="h-2 rounded-full bg-zinc-800 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-linear-to-r from-blue-500 via-cyan-400 to-orange-400"
-                      style={{ width: `${recoveryWidth}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-zinc-500">
-                    <span>Pendiente: <Amount>{formatCurrency(pendingEur)}</Amount></span>
-                    <span>Posición abierta: <Amount>{formatCurrency(exchangeMetrics.summary.openCostEur)}</Amount></span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              <StatsCard
-                title="Realizado acumulado"
-                value={<Amount>{formatSignedCurrency(exchangeMetrics.summary.realizedNetEur)}</Amount>}
-                subValue="Resultado cerrado por cierres USD→EUR"
-                icon={<TrendingUpIcon className="w-5 h-5" />}
-                color={exchangeMetrics.summary.realizedNetEur >= 0 ? "green" : "red"}
-                valueClassName={exchangeMetrics.summary.realizedNetEur >= 0 ? "text-green-400" : "text-red-400"}
-              />
-              <StatsCard
-                title="Posición abierta"
-                value={formatCurrency(exchangeMetrics.summary.openCurrentValueEur)}
-                subValue={`Coste: ${formatCurrency(exchangeMetrics.summary.openCostEur)}`}
-                sensitive
-                icon={<ChartIcon className="w-5 h-5" />}
-                color="blue"
-              />
-              <StatsCard
-                title="Progreso del ciclo"
-                value={formatPercent(exchangeMetrics.summary.recoveryRate)}
-                subValue="Capital ya vuelto a EUR frente a lo invertido"
-                icon={<TrendingDownIcon className="w-5 h-5" />}
-                color={exchangeMetrics.summary.recoveryRate >= 100 ? "green" : "orange"}
-                valueClassName={exchangeMetrics.summary.recoveryRate >= 100 ? "text-green-400" : "text-orange-400"}
-              />
-            </div>
-          </>
-        );
-      })()}
+      {summary && currentRates && exchangeMetrics && (
+        <CurrencySummary
+          metrics={exchangeMetrics.summary}
+          eurToUsd={currentRates.eurToUsd}
+          returns={summary.usdToEur.count}
+        />
+      )}
 
       {/* Error */}
       {error && (
@@ -233,7 +132,7 @@ export default function DivisasPage() {
       <CurrencyExchangesTable
         exchanges={exchanges}
         exchangeMetrics={exchangeMetrics}
-        onDelete={handleDelete}
+        onDelete={setDeleting}
         onEdit={handleEdit}
       />
 
@@ -247,6 +146,13 @@ export default function DivisasPage() {
           handleExchangesChanged();
         }}
       />
+
+      {deleting && (
+        <DeleteConfirmModal onClose={() => setDeleting(null)} onDelete={() => handleDelete(deleting.id)}>
+          ¿Borrar este cambio de <strong className="text-white">{deleting.fromCurrency} → {deleting.toCurrency}</strong> del{" "}
+          {formatDate(deleting.date)}?
+        </DeleteConfirmModal>
+      )}
     </div>
   );
 }

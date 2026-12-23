@@ -6,6 +6,7 @@ import { DEFAULT_EUR_USD_RATE } from '@/lib/utils/currencyExchangeMetrics';
 import { useMainCurrency } from '@/lib/hooks/useMainCurrency';
 import { DIRECTION_LABELS } from '@/lib/utils/leverage';
 import AssetTypeBadge from './AssetTypeBadge';
+import RowMenu from './RowMenu';
 import { CARD_ITEM, CARD_LIST, HEAD_ROW, TD_NUM, TD_TEXT, TH_NUM, TH_TEXT } from './tableStyles';
 
 function directionBadgeClass(direction) {
@@ -16,7 +17,7 @@ function pnlClass(value) {
   return value >= 0 ? 'text-emerald-300' : 'text-rose-300';
 }
 
-function riskClasses(proximity) {
+export function riskClasses(proximity) {
   if (proximity >= 75) return { bar: 'bg-rose-500', text: 'text-rose-300', label: 'Peligro' };
   if (proximity >= 50) return { bar: 'bg-amber-500', text: 'text-amber-300', label: 'Atención' };
   if (proximity >= 25) return { bar: 'bg-yellow-400', text: 'text-yellow-300', label: 'Vigilar' };
@@ -116,9 +117,9 @@ export default function LeveragedPositionsTable({ positions = [], eurUsd = DEFAU
     </>
   );
 
-  /** Cerrar, editar y eliminar */
-  const renderActions = (position, layout) => (
-    <div className={layout === 'row' ? 'flex items-center gap-3' : 'flex flex-col items-end gap-1.5'}>
+  /** Cerrar, y el resto en el menú «⋮» */
+  const renderActions = (position) => (
+    <div className="flex items-center justify-end gap-1">
       <button
         type="button"
         onClick={() => onClose?.(position)}
@@ -126,14 +127,10 @@ export default function LeveragedPositionsTable({ positions = [], eurUsd = DEFAU
       >
         Cerrar
       </button>
-      <div className={`flex gap-2 ${layout === 'row' ? 'text-xs' : 'text-[11px]'}`}>
-        <button type="button" onClick={() => onEdit?.(position)} className="text-cyan-300 transition-colors hover:text-cyan-200">
-          Editar
-        </button>
-        <button type="button" onClick={() => onDelete?.(position)} className="text-zinc-500 transition-colors hover:text-rose-300">
-          Eliminar
-        </button>
-      </div>
+      <RowMenu
+        label={`Más acciones de ${position.assetTicker}`}
+        actions={{ edit: () => onEdit?.(position), delete: () => onDelete?.(position) }}
+      />
     </div>
   );
 
@@ -185,13 +182,13 @@ export default function LeveragedPositionsTable({ positions = [], eurUsd = DEFAU
 
               {position.notes && <div className="truncate text-[11px] text-zinc-400" title={position.notes}>{position.notes}</div>}
 
-              {renderActions(position, 'row')}
+              {renderActions(position)}
             </li>
           );
         })}
       </ul>
 
-      <div className="hidden overflow-x-auto md:block">
+      <div className="relative hidden overflow-x-auto md:block">
         <table className="min-w-full text-sm">
           <thead>
             <tr className={`${HEAD_ROW} bg-zinc-950/70`}>
@@ -201,7 +198,9 @@ export default function LeveragedPositionsTable({ positions = [], eurUsd = DEFAU
               <th className={TH_NUM}>Cantidad</th>
               <th className={TH_TEXT}>Riesgo de liquidación</th>
               <th className={TH_NUM}>P&amp;L latente</th>
-              <th className={TH_NUM}>Acciones</th>
+              <th className={TH_NUM}>
+                <span className="sr-only">Acciones</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -239,7 +238,7 @@ export default function LeveragedPositionsTable({ positions = [], eurUsd = DEFAU
                     />
                   </td>
                   <td className={`${TD_NUM} py-4 align-top`}>{renderPnl(evaluation, netPnl)}</td>
-                  <td className={`${TD_NUM} py-4 align-top`}>{renderActions(position, 'stack')}</td>
+                  <td className={`${TD_NUM} py-4 align-top`}>{renderActions(position)}</td>
                 </tr>
               );
             })}

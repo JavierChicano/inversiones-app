@@ -136,11 +136,6 @@ export default function ContributionDisciplineChart({ data, loading, error }) {
           type: 'bar',
           barWidth: '55%',
           barMaxWidth: 42,
-          showBackground: true,
-          backgroundStyle: {
-            color: 'rgba(63, 63, 70, 0.25)',
-            borderRadius: 4,
-          },
           data: months.map((m) => ({
             value: m.netEur,
             itemStyle: {

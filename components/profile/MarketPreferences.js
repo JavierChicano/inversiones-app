@@ -115,7 +115,7 @@ export default function MarketPreferences() {
 
   return (
     <div className="min-w-0">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h3 className="text-sm font-medium text-white">Mercados en la barra superior</h3>
           {/* Una sola línea: el resumen no cambia de alto al marcar o desmarcar */}
@@ -124,7 +124,7 @@ export default function MarketPreferences() {
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3 max-sm:flex-row-reverse max-sm:justify-end">
           {/* Hueco de ancho fijo para el estado: aparecer y desaparecer no mueve el botón */}
           <span className="w-16 text-right text-xs" aria-live="polite">
             {status === 'saving' && <span className="text-zinc-500">Guardando…</span>}

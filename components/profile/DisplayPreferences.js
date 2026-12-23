@@ -9,7 +9,7 @@ import MarketPreferences from './MarketPreferences';
  */
 export default function DisplayPreferences() {
   return (
-    <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+    <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
       <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
         <MarketPreferences />
       </div>

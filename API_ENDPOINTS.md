@@ -73,9 +73,9 @@ Todas las rutas (salvo auth, cron y `/api/markets/holidays`) exigen `Authorizati
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| `GET` | `/api/watchlist` | Activos en seguimiento con precio actual y estado del objetivo. |
-| `POST` | `/api/watchlist` | Body `{ assetTicker, targetPrice?, notes?, assetType? }`. Crea el asset si no existe. |
-| `PATCH` / `DELETE` | `/api/watchlist/[id]` | Solo sobre items propios. |
+| `GET` | `/api/watchlist` | Activos en seguimiento con su precio actual (`currentPrice`) y sus precios de compra y de venta (`buyPrice`, `sellPrice`; `null` si no se han definido). |
+| `POST` | `/api/watchlist` | Body `{ assetTicker, buyPrice?, sellPrice?, notes?, assetType? }`. Los dos precios son opcionales e independientes; con los dos, el de compra debe ser menor (`400`). Crea el asset si no existe. |
+| `PATCH` / `DELETE` | `/api/watchlist/[id]` | Solo sobre items propios. `PATCH` acepta `buyPrice`, `sellPrice` y `notes` por separado; `null` borra el precio. |
 
 ## Informes
 

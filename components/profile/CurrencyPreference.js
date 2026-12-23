@@ -54,13 +54,13 @@ export default function CurrencyPreference() {
 
   return (
     <div className="min-w-0">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h3 className="text-sm font-medium text-white">Moneda principal</h3>
           <p className="mt-1 text-xs text-zinc-500">Cartera y resultados. Los precios siguen en su moneda.</p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3 max-sm:flex-row-reverse max-sm:justify-end">
           <span className="w-16 text-right text-xs" aria-live="polite">
             {status === 'saving' && <span className="text-zinc-500">Guardando…</span>}
             {status === 'saved' && <span className="text-emerald-400">Guardado</span>}

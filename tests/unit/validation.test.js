@@ -145,20 +145,21 @@ describe('watchlist', () => {
 
   test('alta', () => {
     expect(validateNewWatchlistItem({}).error).toBe('Ticker requerido');
-    expect(validateNewWatchlistItem({ assetTicker: 'AAPL', targetPrice: -1 }).error).toBe('El precio objetivo debe ser positivo');
+    expect(validateNewWatchlistItem({ assetTicker: 'AAPL', sellPrice: -1 }).error).toBe('El precio de venta debe ser positivo');
     expect(validateNewWatchlistItem({ assetTicker: 'AAPL', assetType: 'BOND' }).error).toBe('Tipo de asset inválido');
 
-    const result = validateNewWatchlistItem({ assetTicker: ' sol ', targetPrice: '120', notes: '  ok  ' });
-    expect(result.data).toEqual({ assetTicker: 'SOL', assetType: 'CRYPTO', targetPrice: 120, notes: 'ok' });
+    const result = validateNewWatchlistItem({ assetTicker: ' sol ', sellPrice: '120', notes: '  ok  ' });
+    expect(result.data).toEqual({ assetTicker: 'SOL', assetType: 'CRYPTO', buyPrice: null, sellPrice: 120, notes: 'ok' });
 
-    const noTarget = validateNewWatchlistItem({ assetTicker: 'AAPL', targetPrice: null });
-    expect(noTarget.data.targetPrice).toBeNull();
+    expect(validateNewWatchlistItem({ assetTicker: 'AAPL', buyPrice: 80 }).data).toMatchObject({ buyPrice: 80, sellPrice: null });
+    expect(validateNewWatchlistItem({ assetTicker: 'AAPL' }).data).toMatchObject({ buyPrice: null, sellPrice: null });
+    expect(validateNewWatchlistItem({ assetTicker: 'AAPL', buyPrice: 100, sellPrice: 100 }).error).toBe('El precio de compra debe ser menor que el de venta');
   });
 
   test('actualización', () => {
     expect(validateWatchlistUpdate({}).error).toBe('No hay campos para actualizar');
-    expect(validateWatchlistUpdate({ targetPrice: 'x' }).error).toBe('El precio objetivo debe ser positivo');
-    expect(validateWatchlistUpdate({ targetPrice: '', notes: '' }).data).toEqual({ targetPrice: null, notes: null });
+    expect(validateWatchlistUpdate({ buyPrice: 'x' }).error).toBe('El precio de compra debe ser positivo');
+    expect(validateWatchlistUpdate({ sellPrice: '', notes: '' }).data).toEqual({ sellPrice: null, notes: null });
   });
 });
 

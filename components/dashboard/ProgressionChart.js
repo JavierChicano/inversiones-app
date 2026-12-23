@@ -24,31 +24,20 @@ import {
   toInputDate,
 } from './progressionRange';
 import { BUBBLE_HEIGHT, axisDates, layoutBubbles } from './progressionBubbles';
+import { fetchProgression } from './progressionRequest';
+import {
+  CARD_COLOR,
+  INVESTED_COLOR,
+  OVERLAY_Z,
+  SECOND_LINE_DASH,
+  SECOND_LINE_SWATCH,
+  VALUE_COLOR,
+  findNearestIndex,
+} from './progressionStyle';
+import { useYearComparison } from './useYearComparison';
+import YearComparisonChart, { YearComparisonTable } from './YearComparisonChart';
 
 const MASK = '•••••';
-const inFlightProgressionRequests = new Map();
-
-function findNearestIndex(sortedTimestamps, targetTs) {
-  if (!sortedTimestamps.length) return -1;
-
-  let left = 0;
-  let right = sortedTimestamps.length - 1;
-
-  while (left < right) {
-    const mid = Math.floor((left + right) / 2);
-    if (sortedTimestamps[mid] < targetTs) {
-      left = mid + 1;
-    } else {
-      right = mid;
-    }
-  }
-
-  if (left === 0) return 0;
-  const prev = left - 1;
-  return Math.abs(sortedTimestamps[left] - targetTs) < Math.abs(sortedTimestamps[prev] - targetTs)
-    ? left
-    : prev;
-}
 
 /** Importe corto para el eje: "20 k", "20,5 k", "850" */
 function compactAmount(value) {
@@ -68,18 +57,17 @@ const RANGES = [
   { value: 'all', short: 'Todo', label: 'Desde el inicio' },
   { value: 'custom', short: 'Fechas', label: 'Elegir fechas' },
 ];
+/** Frente al año pasado, «Todo» no tiene con qué compararse: en su sitio va el año natural */
+const COMPARISON_RANGES = RANGES.map((range) =>
+  range.value === 'all' ? { value: 'ytd', short: 'Año', label: 'Este año, desde el 1 de enero' } : range
+);
 
-const VALUE_COLOR = '#338ced';
-const INVESTED_COLOR = '#8b8b93';
-const CARD_COLOR = '#111113';
 /** Burbuja o punto con compras y ventas a la vez */
 const MIXED_COLOR = '#f97316';
 const SIDES = {
   BUY: { label: 'Compra', symbol: '▲', color: '#22c55e' },
   SELL: { label: 'Venta', symbol: '▼', color: '#ef4444' },
 };
-/** Puntos y burbujas, por encima de las líneas y de la guía vertical (z 50 en ECharts) */
-const OVERLAY_Z = 60;
 /** Operaciones que caben en el tooltip; del resto se dice cuántas son */
 const TOOLTIP_OPERATIONS = 6;
 
@@ -98,6 +86,9 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
   const shownRange = useRef(null); // periodo cuya serie está ya en pantalla
   const [timeRange, setTimeRange] = useState(DEFAULT_PROGRESSION_RANGE);
   const [customRange, setCustomRange] = useState({ from: '', to: '' });
+  // «Valor» o «Frente a <año pasado>», cada uno con su periodo: al volver sigue el que había
+  const [isComparing, setIsComparing] = useState(false);
+  const [comparisonRange, setComparisonRange] = useState('ytd');
   const [showBubbles, setShowBubbles] = useState(true);
   const [tableOpen, setTableOpen] = useState(false);
   const [seriesData, setSeriesData] = useState(data || []);
@@ -156,7 +147,7 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
 
     // Para el rango por defecto la página ya dejó aquí la serie que cargó (misma clave), así
     // que al montar el gráfico no se repite la petición.
-    const { params, cacheKey } = request;
+    const { cacheKey } = request;
     const rangeKey = `${timeRange}|${customRangeQueryKey}`;
     const cached = getCachedData(cacheKey);
     if (cached) {
@@ -180,33 +171,12 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
 
     const loadProgression = async () => {
       try {
-        let requestPromise = inFlightProgressionRequests.get(cacheKey);
-        if (!requestPromise) {
-          requestPromise = fetch(`/api/dashboard/stats?${params.toString()}`, {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          })
-            .then(async (response) => {
-              if (!response.ok) {
-                throw new Error('Error al cargar progresion por rango');
-              }
-              return response.json();
-            })
-            .finally(() => {
-              inFlightProgressionRequests.delete(cacheKey);
-            });
-
-          inFlightProgressionRequests.set(cacheKey, requestPromise);
-        }
-
-        const payload = await requestPromise;
+        const payload = await fetchProgression(request, { token, getCachedData, setCachedData, ttl: PROGRESSION_CACHE_DURATION });
         if (isCancelled) return;
 
         setSeriesData(payload.progression || []);
         setSeriesTransactions(payload.transactions || []);
         shownRange.current = rangeKey;
-        setCachedData(cacheKey, payload, PROGRESSION_CACHE_DURATION);
       } catch (error) {
         console.error('Error cargando progresion por rango:', error);
       } finally {
@@ -223,6 +193,15 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeRange, customRangeQueryKey, data]);
+
+  const {
+    comparison,
+    loading: isComparisonLoading,
+    error: comparisonError,
+  } = useYearComparison({ enabled: isComparing, range: comparisonRange, customRange, version: data });
+  const activeRange = isComparing ? comparisonRange : timeRange;
+  // El año del que se habla: el anterior a aquel en que acaba el periodo
+  const previousYear = (isComparing && comparison ? comparison.year : new Date().getFullYear()) - 1;
 
   // Todo lo que pinta el gráfico, en la moneda principal
   const view = useMemo(() => {
@@ -268,7 +247,7 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
   useEffect(() => {
     const container = chartRef.current;
     const { points, marks, withYear } = view;
-    if (!container || points.length === 0) return;
+    if (isComparing || !container || points.length === 0) return;
 
     const chart = echarts.init(container);
     chartInstance.current = chart;
@@ -299,7 +278,7 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
 
       const row = (key, name, value) =>
         `<div style="display:flex;align-items:center;gap:8px;margin-top:4px">${key}<span style="color:#a1a1aa">${name}</span><strong style="margin-left:auto;padding-left:16px">${value}</strong></div>`;
-      const line = (color) => `<span style="width:12px;height:2px;border-radius:1px;background:${color}"></span>`;
+      const line = (background) => `<span style="width:13px;height:2px;background:${background}"></span>`;
       const amount = (value) => (hidden ? MASK : formatCurrency(value, currency));
 
       const operations = operationsAt(index);
@@ -317,7 +296,7 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
       return `<div style="font-size:12px;line-height:1.4;font-variant-numeric:tabular-nums">
         <div style="color:#a1a1aa">${new Date(point.ts).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', ...(withYear && { year: 'numeric' }) })}</div>
         ${point.value === null ? '' : row(line(VALUE_COLOR), 'Valor', amount(point.value))}
-        ${point.invested === null ? '' : row(line(INVESTED_COLOR), 'Invertido', amount(point.invested))}
+        ${point.invested === null ? '' : row(line(SECOND_LINE_SWATCH), 'Invertido', amount(point.invested))}
         ${shown.length > 0 ? `<div style="margin-top:8px;padding-top:4px;border-top:1px solid #3f3f46">${shown.join('')}${more > 0 ? `<div style="margin-top:4px;color:#a1a1aa">y ${more} más</div>` : ''}</div>` : ''}
       </div>`;
     };
@@ -458,7 +437,7 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
               data: points.map((point) => [point.ts, point.invested]),
               showSymbol: false,
               itemStyle: { color: INVESTED_COLOR },
-              lineStyle: { color: INVESTED_COLOR, width: 2 },
+              lineStyle: { color: INVESTED_COLOR, width: 2, type: SECOND_LINE_DASH },
               emphasis: { lineStyle: { width: 2 } },
               z: 2,
             },
@@ -515,7 +494,7 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
       chartInstance.current = null;
       chart.dispose();
     };
-  }, [view, isSeriesLoading, showBubbles, hidden, currency]);
+  }, [view, isSeriesLoading, isComparing, showBubbles, hidden, currency]);
 
   // Con el gráfico enfocado, las flechas recorren los puntos
   const moveReading = (step) => {
@@ -538,12 +517,14 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
 
   return (
     <section aria-label="Progresión de la cartera" className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 sm:p-6">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
         <div>
           <h3 className="text-lg font-semibold text-white">Progresión</h3>
           {/* Alto reservado: en móvil la frase ocupa dos líneas y cambia al elegir otro periodo */}
           <p className="mt-0.5 min-h-10 text-sm tabular-nums text-zinc-500 sm:min-h-5">
-            {isSeriesLoading ? (
+            {isComparing ? (
+              <ComparisonSummary comparison={comparison} loading={isComparisonLoading} wholeYear={comparisonRange === 'ytd'} />
+            ) : isSeriesLoading ? (
               'Calculando el rendimiento del periodo…'
             ) : performance ? (
               <>
@@ -559,49 +540,51 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
           </p>
         </div>
 
-        <div role="radiogroup" aria-label="Periodo" className="flex shrink-0 rounded-full border border-zinc-700/80 p-0.5">
-          {RANGES.map((range) => {
-            const isSelected = range.value === timeRange;
-            return (
-              <button
-                key={range.value}
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                aria-label={range.label}
-                title={range.label}
-                onClick={() => setTimeRange(range.value)}
-                className={`flex-1 cursor-pointer whitespace-nowrap rounded-full border px-1.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300 sm:px-3 ${
-                  isSelected ? 'sky-selected' : 'border-transparent text-zinc-400 hover:text-zinc-100'
-                }`}
-              >
-                {range.short}
-              </button>
-            );
-          })}
+        <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+          <Segmented
+            label="Qué se dibuja"
+            options={[
+              { value: false, short: 'Valor', label: 'Valor de la cartera e importe invertido' },
+              { value: true, short: `Frente a ${previousYear}`, label: 'Rendimiento frente a las mismas fechas del año anterior' },
+            ]}
+            value={isComparing}
+            onChange={(next) => {
+              setIsComparing(next);
+              setTableOpen(false);
+            }}
+          />
+          <Segmented
+            label="Periodo"
+            options={isComparing ? COMPARISON_RANGES : RANGES}
+            value={activeRange}
+            onChange={isComparing ? setComparisonRange : setTimeRange}
+          />
         </div>
       </div>
 
-      <div className="mb-2 mt-3 flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="mb-2 mt-3 flex min-h-14 flex-wrap content-start items-center justify-between gap-x-4 gap-y-2 sm:min-h-8">
         <ul aria-label="Leyenda" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400">
           <li className="flex items-center gap-1.5">
-            <span className="h-0.5 w-3 rounded-full" style={{ backgroundColor: VALUE_COLOR }} />
-            Valor
+            <span className="h-0.5 w-[13px]" style={{ background: VALUE_COLOR }} />
+            {isComparing ? previousYear + 1 : 'Valor'}
           </li>
-          <li className="flex items-center gap-1.5">
-            <span className="h-0.5 w-3 rounded-full" style={{ backgroundColor: INVESTED_COLOR }} />
-            Invertido
-          </li>
-          {Object.values(SIDES).map((side) => (
-            <li key={side.label} className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: side.color }} />
-              {side.label}
+          {(!isComparing || comparison?.previous.length > 0) && (
+            <li className="flex items-center gap-1.5">
+              <span className="h-0.5 w-[13px]" style={{ background: SECOND_LINE_SWATCH }} />
+              {isComparing ? previousYear : 'Invertido'}
             </li>
-          ))}
+          )}
+          {!isComparing &&
+            Object.values(SIDES).map((side) => (
+              <li key={side.label} className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: side.color }} />
+                {side.label}
+              </li>
+            ))}
         </ul>
 
         <div className="flex flex-wrap items-center gap-2">
-          {timeRange === 'custom' && (
+          {activeRange === 'custom' && (
             <div className="flex w-full items-center gap-2 sm:w-auto">
               <input
                 type="date"
@@ -623,10 +606,11 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
           <button
             type="button"
             onClick={() => setShowBubbles((prev) => !prev)}
-            aria-pressed={showBubbles}
-            title={showBubbles ? 'Ocultar las burbujas de compra y venta' : 'Mostrar las burbujas de compra y venta'}
-            className={`inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300 ${
-              showBubbles ? 'sky-selected' : 'border-zinc-700/80 text-zinc-400 hover:text-zinc-100'
+            disabled={isComparing}
+            aria-pressed={showBubbles && !isComparing}
+            title={isComparing ? 'Las compras y ventas solo salen en «Valor»' : showBubbles ? 'Ocultar las burbujas de compra y venta' : 'Mostrar las burbujas de compra y venta'}
+            className={`inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300 disabled:cursor-not-allowed disabled:opacity-40 ${
+              showBubbles && !isComparing ? 'sky-selected' : 'border-zinc-700/80 text-zinc-400 hover:text-zinc-100'
             }`}
           >
             Burbujas
@@ -634,7 +618,17 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
         </div>
       </div>
 
-      {isSeriesLoading ? (
+      {isComparing ? (
+        isComparisonLoading ? (
+          <ProgressionChartSkeleton />
+        ) : !comparison || comparison.current.length === 0 ? (
+          <div className="flex h-85 items-center justify-center text-sm text-zinc-500">
+            {comparisonError ? 'No se pudo cargar la comparación' : 'Sin datos en este periodo'}
+          </div>
+        ) : (
+          <YearComparisonChart comparison={comparison} wholeYear={comparisonRange === 'ytd'} />
+        )
+      ) : isSeriesLoading ? (
         <ProgressionChartSkeleton />
       ) : view.points.length === 0 ? (
         <div className="flex h-85 items-center justify-center text-sm text-zinc-500">Sin datos en este periodo</div>
@@ -650,11 +644,74 @@ export default function ProgressionChart({ data, transactions = EMPTY_LIST, exch
         />
       )}
 
-      <details className="mt-3" onToggle={(event) => setTableOpen(event.currentTarget.open)}>
+      <details className="mt-3" open={tableOpen} onToggle={(event) => setTableOpen(event.currentTarget.open)}>
         <summary className="w-fit cursor-pointer text-xs text-zinc-500 transition-colors hover:text-zinc-300">Ver como tabla</summary>
-        {tableOpen && <ProgressionTable view={view} currency={currency} />}
+        {tableOpen && !isComparing && <ProgressionTable view={view} currency={currency} />}
+        {tableOpen && isComparing && comparison && <YearComparisonTable comparison={comparison} />}
       </details>
     </section>
+  );
+}
+
+/** Grupo de botones del que se elige uno */
+function Segmented({ label, options, value, onChange }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex shrink-0 rounded-full border border-zinc-700/80 p-0.5">
+      {options.map((option) => {
+        const isSelected = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={isSelected}
+            aria-label={option.label}
+            title={option.label}
+            onClick={() => onChange(option.value)}
+            className={`flex-1 cursor-pointer whitespace-nowrap rounded-full border px-1.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300 sm:px-3 ${
+              isSelected ? 'sky-selected' : 'border-transparent text-zinc-400 hover:text-zinc-100'
+            }`}
+          >
+            {option.short}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** «+2,83 % este año · −8,71 % el año pasado a 14 de marzo · 11,54 puntos mejor» */
+function ComparisonSummary({ comparison, loading, wholeYear }) {
+  if (loading) return 'Comparando con el año pasado…';
+  if (!comparison || comparison.currentPct === null) return 'Sin datos suficientes para calcular el rendimiento del periodo';
+
+  const { current, currentPct, previousPct, year } = comparison;
+  const percent = (value) => (
+    <span className={`font-semibold ${value >= 0 ? 'text-green-500' : 'text-red-500'}`}>{formatSignedPercent(value)}</span>
+  );
+  const now = (
+    <>
+      {percent(currentPct)} {wholeYear ? 'este año' : 'en el periodo'}
+    </>
+  );
+  if (previousPct === null) {
+    return (
+      <>
+        {now} · sin datos de esas fechas de {year - 1} para comparar
+      </>
+    );
+  }
+
+  // Con los dos redondeados, para que la resta cuadre con lo que se lee
+  const difference = Number(currentPct.toFixed(2)) - Number(previousPct.toFixed(2));
+  const day = new Date(current[current.length - 1].ts).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' });
+  return (
+    <>
+      {now} · {percent(previousPct)} {wholeYear ? `el año pasado a ${day}` : `en las mismas fechas de ${year - 1}`} ·{' '}
+      {Math.abs(difference) < 0.005
+        ? 'igual'
+        : `${formatNumber(Math.abs(difference), { minimumFractionDigits: 2 })} puntos ${difference > 0 ? 'mejor' : 'peor'}`}
+    </>
   );
 }
 

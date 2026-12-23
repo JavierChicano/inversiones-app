@@ -7,7 +7,11 @@ import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
 import { readApiError, todayInputValue } from '@/lib/hooks/formHelpers';
 import { formatQuantity, formatSignedCurrency, formatUsd as formatCurrency } from '@/lib/utils/formatters';
 import AssetTypeBadge from './AssetTypeBadge';
+import DeleteConfirmModal from './DeleteConfirmModal';
 import FormError from './FormError';
+import RowMenu from './RowMenu';
+import TablePagination from './TablePagination';
+import { amountWithFees, transactionTotals } from '@/lib/utils/transactionTotals';
 import { BODY_ROW, CARD_ITEM, CARD_LIST, HEAD_ROW, TD_NUM, TD_TEXT, TH_NUM, TH_TEXT } from './tableStyles';
 
 const QUANTITY_EPSILON = 1e-8;
@@ -37,39 +41,18 @@ function remainingQuantity(transactions, ticker) {
  *   cuánto queda en cartera al vender. Si no se pasa, se usa `data`.
  */
 export default function TransactionsTable({ data, allTransactions, onTransactionUpdated }) {
-  const [openMenuId, setOpenMenuId] = useState(null);
   const [sellModalData, setSellModalData] = useState(null);
   const [editModalData, setEditModalData] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
-  const [deleteError, setDeleteError] = useState(null);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 15;
 
-  // Cerrar menú al hacer clic fuera
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (!event.target.closest?.('[data-row-menu]')) {
-        setOpenMenuId(null);
-      }
-    };
-
-    if (openMenuId !== null) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [openMenuId]);
-
-  // Al cambiar los datos (filtros, recarga) se vuelve a la primera página y se cierra el menú.
+  // Al cambiar los datos (filtros, recarga) se vuelve a la primera página.
   // Se deriva durante el render (patrón recomendado por React) en vez de en un efecto.
   const [prevData, setPrevData] = useState(data);
   if (prevData !== data) {
     setPrevData(data);
     setCurrentPage(1);
-    setOpenMenuId(null);
   }
 
   if (!data || data.length === 0) {
@@ -123,123 +106,39 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
   const visibleData = sortedData.slice(startIndex, startIndex + itemsPerPage);
 
   // Calcular totales
-  const totalBuyAmount = sortedData
-    .filter(tx => tx.type === 'BUY')
-    .reduce((sum, tx) => sum + (tx.quantity * tx.pricePerUnit + (tx.fees || 0)), 0);
-  
-  const totalSellAmount = sortedData
-    .filter(tx => tx.type === 'SELL')
-    .reduce((sum, tx) => sum + (tx.quantity * tx.pricePerUnit - (tx.fees || 0)), 0);
-
-  /** Importe de la operación con comisiones: lo que sale de la cuenta al comprar o entra al vender */
-  const amountWithFees = (transaction) => {
-    const gross = transaction.quantity * transaction.pricePerUnit;
-    return transaction.type === 'BUY' ? gross + (transaction.fees || 0) : gross - (transaction.fees || 0);
-  };
+  const { bought: totalBuyAmount, sold: totalSellAmount } = transactionTotals(sortedData);
 
   /** Menú de acciones de una fila; lo comparten la tabla y las tarjetas de móvil */
   const renderRowMenu = (transaction) => (
-    <div data-row-menu className="relative">
-      <button
-        onClick={() => setOpenMenuId(openMenuId === transaction.id ? null : transaction.id)}
-        className="text-zinc-400 hover:text-white transition-colors p-1"
-      >
-        <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
-          <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
-        </svg>
-      </button>
-
-      {openMenuId === transaction.id && (
-        <div className="absolute right-0 mt-2 w-48 bg-zinc-800 border border-zinc-700 rounded-lg shadow-lg z-10">
-          {transaction.type === 'BUY' && (
-            <button
-              onClick={() => {
-                setSellModalData(transaction);
-                setOpenMenuId(null);
-              }}
-              className="w-full text-left px-4 py-2 text-sm text-white hover:bg-zinc-700 transition-colors flex items-center gap-2"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              Vender
-            </button>
-          )}
-          <button
-            onClick={() => {
-              setEditModalData(transaction);
-              setOpenMenuId(null);
-            }}
-            className="w-full text-left px-4 py-2 text-sm text-white hover:bg-zinc-700 transition-colors flex items-center gap-2"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-            </svg>
-            Editar
-          </button>
-          <button
-            onClick={() => {
-              setDeleteError(null);
-              setDeleteConfirm(transaction);
-              setOpenMenuId(null);
-            }}
-            className="w-full text-left px-4 py-2 text-sm text-red-400 hover:bg-zinc-700 transition-colors flex items-center gap-2"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-            </svg>
-            Borrar
-          </button>
-        </div>
-      )}
-    </div>
+    <RowMenu
+      label={`Acciones de la ${transaction.type === 'BUY' ? 'compra' : 'venta'} de ${transaction.assetTicker}`}
+      actions={{
+        ...(transaction.type === 'BUY' && { sell: () => setSellModalData(transaction) }),
+        edit: () => setEditModalData(transaction),
+        delete: () => setDeleteConfirm(transaction),
+      }}
+    />
   );
 
   const handleDelete = async (transactionId) => {
-    if (isDeleting) return;
+    const token = localStorage.getItem('auth_token');
+    const response = await fetch(`/api/transactions/${transactionId}`, {
+      method: 'DELETE',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+      },
+    });
 
-    setIsDeleting(true);
-    setDeleteError(null);
-
-    try {
-      const token = localStorage.getItem('auth_token');
-      const response = await fetch(`/api/transactions/${transactionId}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (response.ok) {
-        setDeleteConfirm(null);
-        if (onTransactionUpdated) onTransactionUpdated();
-      } else {
-        setDeleteError(await readApiError(response, 'No se pudo eliminar la transacción'));
-      }
-    } catch (error) {
-      console.error('Error:', error);
-      setDeleteError(NETWORK_ERROR);
-    } finally {
-      setIsDeleting(false);
-    }
+    if (!response.ok) throw new Error(await readApiError(response, 'No se pudo borrar la transacción'));
+    if (onTransactionUpdated) onTransactionUpdated();
   };
 
   return (
     <>
       <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6">
-        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <h3 className="text-white text-lg font-semibold">Historial de Transacciones</h3>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums">
-            <div className="text-zinc-400">
-              Total compras: <Amount className="text-green-500 font-semibold">{formatCurrency(totalBuyAmount)}</Amount>
-            </div>
-            <div className="text-zinc-400">
-              Total ventas: <Amount className="text-red-500 font-semibold">{formatCurrency(totalSellAmount)}</Amount>
-            </div>
-          </div>
-        </div>
-        
-        {/* Móvil: una tarjeta por operación. La tabla de diez columnas obligaba a deslizar a lo
+        <h3 className="mb-4 text-white text-lg font-semibold">Historial de Transacciones</h3>
+
+        {/* Móvil: una tarjeta por operación. La tabla de nueve columnas obligaba a deslizar a lo
             ancho y solo dejaba ver la fecha, el ticker y el tipo. */}
         <ul className={CARD_LIST}>
           {visibleData.map((transaction, index) => {
@@ -283,7 +182,7 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
           </li>
         </ul>
 
-        <div className="hidden overflow-x-auto md:block">
+        <div className="relative hidden overflow-x-auto md:block">
           <table className="w-full">
             <thead>
               <tr className={HEAD_ROW}>
@@ -291,12 +190,11 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
                 <th className={TH_TEXT}>Ticker</th>
                 <th className={TH_TEXT}>Tipo</th>
                 <th className={TH_TEXT}>Operación</th>
-                <th className={TH_NUM}>Inversión USD</th>
                 <th className={TH_NUM}>Cantidad</th>
-                <th className={TH_NUM}>Precio/unidad</th>
+                <th className={TH_NUM}>Precio</th>
                 <th className={TH_NUM}>Comisiones</th>
-                <th className={TH_NUM}>Total USD</th>
-                <th className={TH_NUM}>Acciones</th>
+                <th className={TH_NUM}>Importe</th>
+                <th className={TH_NUM}><span className="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
@@ -322,9 +220,6 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
                         {txType.label}
                       </span>
                     </td>
-                    <td className={`${TD_NUM} py-4 text-white font-semibold`}>
-                      <Amount>{formatCurrency(totalWithFees)}</Amount>
-                    </td>
                     <td className={`${TD_NUM} py-4 text-zinc-300`}>
                       <Amount>{formatQuantity(transaction.quantity)}</Amount>
                     </td>
@@ -348,7 +243,7 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-zinc-700">
-                <td colSpan="8" className={`${TD_NUM} py-4 text-white font-bold`}>
+                <td colSpan="7" className={`${TD_NUM} py-4 text-white font-bold`}>
                   Balance neto
                 </td>
                 <td className={`${TD_NUM} py-4 font-bold text-lg ${
@@ -364,35 +259,15 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
           </table>
         </div>
 
-        {sortedData.length > itemsPerPage && (
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-4 pt-4 border-t border-zinc-800">
-            <div className="text-sm text-zinc-400">
-              Mostrando <span className="text-white font-semibold">{startIndex + 1}</span> a <span className="text-white font-semibold">{Math.min(startIndex + itemsPerPage, sortedData.length)}</span> de <span className="text-white font-semibold">{sortedData.length}</span> transacciones
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setCurrentPage((page) => Math.max(page - 1, 1))}
-                disabled={safeCurrentPage === 1}
-                className="px-3 py-2 text-sm rounded-lg border border-zinc-700 bg-zinc-800 text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed hover:bg-zinc-700"
-              >
-                Anterior
-              </button>
-
-              <div className="flex items-center gap-1 text-sm text-zinc-400">
-                {safeCurrentPage} / {totalPages}
-              </div>
-
-              <button
-                onClick={() => setCurrentPage((page) => Math.min(page + 1, totalPages))}
-                disabled={safeCurrentPage === totalPages}
-                className="px-3 py-2 text-sm rounded-lg border border-zinc-700 bg-zinc-800 text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed hover:bg-zinc-700"
-              >
-                Siguiente
-              </button>
-            </div>
-          </div>
-        )}
+        <TablePagination
+          page={safeCurrentPage}
+          totalPages={totalPages}
+          start={startIndex}
+          pageSize={itemsPerPage}
+          total={sortedData.length}
+          noun="transacciones"
+          onChange={setCurrentPage}
+        />
       </div>
 
       {/* Modales: se montan solo mientras están abiertos y con `key`, así cada apertura
@@ -423,13 +298,10 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
       )}
 
       {deleteConfirm && (
-        <DeleteConfirmModal
-          transaction={deleteConfirm}
-          error={deleteError}
-          loading={isDeleting}
-          onClose={() => setDeleteConfirm(null)}
-          onConfirm={() => handleDelete(deleteConfirm.id)}
-        />
+        <DeleteConfirmModal onClose={() => setDeleteConfirm(null)} onDelete={() => handleDelete(deleteConfirm.id)}>
+          ¿Borrar la {deleteConfirm.type === 'BUY' ? 'compra' : 'venta'} de{' '}
+          <strong className="text-white">{deleteConfirm.assetTicker}</strong> del {formatDate(deleteConfirm.date)}?
+        </DeleteConfirmModal>
       )}
     </>
   );
@@ -789,41 +661,6 @@ function EditModal({ transaction, onClose, onSuccess }) {
             </button>
           </div>
         </form>
-      </div>
-    </div>
-  );
-}
-
-// Modal de confirmación de borrado
-function DeleteConfirmModal({ transaction, error, loading, onClose, onConfirm }) {
-  const backdropProps = useBackdropClose(onClose);
-
-  return (
-    <div className="fixed inset-0 m-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" {...backdropProps}>
-      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 max-w-md w-full" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-xl font-bold text-white mb-4">Confirmar Eliminación</h3>
-        <p className="text-zinc-300 mb-6">
-          ¿Estás seguro de que deseas eliminar esta transacción de <span className="font-semibold text-white">{transaction.assetTicker}</span>?
-        </p>
-        <p className="text-zinc-500 text-sm mb-6">Esta acción no se puede deshacer.</p>
-
-        <FormError message={error} className="mb-6" />
-
-        <div className="flex gap-3">
-          <button
-            onClick={onClose}
-            className="btn-secondary flex-1"
-          >
-            Cancelar
-          </button>
-          <button
-            onClick={onConfirm}
-            disabled={loading}
-            className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {loading ? 'Eliminando...' : 'Eliminar'}
-          </button>
-        </div>
       </div>
     </div>
   );

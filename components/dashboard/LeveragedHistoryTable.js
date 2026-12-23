@@ -1,12 +1,17 @@
 'use client';
 
+import { useState } from 'react';
 import Amount from '../Amount';
 import { formatCurrency, formatDateTime, formatDuration, formatNumber, formatPrice, formatSignedCurrency, formatSignedPercent } from '@/lib/utils/formatters';
 import { DEFAULT_EUR_USD_RATE } from '@/lib/utils/currencyExchangeMetrics';
 import { useMainCurrency } from '@/lib/hooks/useMainCurrency';
 import { CLOSE_REASON_LABELS, DIRECTION_LABELS } from '@/lib/utils/leverage';
 import AssetTypeBadge from './AssetTypeBadge';
+import RowMenu from './RowMenu';
+import TablePagination from './TablePagination';
 import { CARD_ITEM, CARD_LIST, HEAD_ROW, TD_NUM, TD_TEXT, TH_NUM, TH_TEXT } from './tableStyles';
+
+const PAGE_SIZE = 15;
 
 function directionBadgeClass(direction) {
   return direction === 'SHORT' ? 'bg-rose-500/15 text-rose-300' : 'bg-emerald-500/15 text-emerald-300';
@@ -25,9 +30,10 @@ function pnlClass(value) {
 
 /**
  * Historial de cierres. Los importes se enseñan en la moneda principal (Perfil) con `eurUsd` (al tipo actual, como Análisis);
- * los precios de entrada y cierre, en USD, la moneda de cotización del activo.
+ * los precios de entrada y cierre, en USD, la moneda de cotización del activo. Paginado.
  */
 export default function LeveragedHistoryTable({ positions = [], eurUsd = DEFAULT_EUR_USD_RATE, onDelete }) {
+  const [page, setPage] = useState(1);
   // Importes (USD en los datos) en la moneda principal (Perfil); `eurUsd` = dólares por euro
   const { currency, fromUsd } = useMainCurrency();
   const rate = eurUsd > 0 ? eurUsd : DEFAULT_EUR_USD_RATE;
@@ -44,6 +50,12 @@ export default function LeveragedHistoryTable({ positions = [], eurUsd = DEFAULT
       </div>
     );
   }
+
+  const totalPages = Math.ceil(positions.length / PAGE_SIZE);
+  // Al borrar el último cierre de la última página, se cae a la anterior
+  const safePage = Math.min(page, totalPages);
+  const start = (safePage - 1) * PAGE_SIZE;
+  const visible = positions.slice(start, start + PAGE_SIZE);
 
   /** Ticker, dirección y tipo de activo; lo comparten la tabla y las tarjetas de móvil */
   const renderIdentity = (position) => (
@@ -72,17 +84,18 @@ export default function LeveragedHistoryTable({ positions = [], eurUsd = DEFAULT
     </>
   );
 
-  const renderDelete = (position) => (
-    <button type="button" onClick={() => onDelete?.(position)} className="text-[11px] text-zinc-500 transition-colors hover:text-rose-300">
-      Eliminar
-    </button>
+  const renderMenu = (position) => (
+    <RowMenu
+      label={`Acciones del cierre de ${position.assetTicker}`}
+      actions={{ delete: () => onDelete?.(position) }}
+    />
   );
 
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-900/40">
       {/* Móvil: una tarjeta por cierre. La tabla de diez columnas obligaba a deslizar a lo ancho. */}
       <ul className={`${CARD_LIST} p-4`}>
-        {positions.map((position) => (
+        {visible.map((position) => (
           <li key={position.id} className={`${CARD_ITEM} space-y-2`}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -111,14 +124,14 @@ export default function LeveragedHistoryTable({ positions = [], eurUsd = DEFAULT
 
             <div className="flex items-center justify-between gap-3">
               {renderReason(position)}
-              {renderDelete(position)}
+              {renderMenu(position)}
             </div>
             {position.notes && <div className="truncate text-[11px] text-zinc-500" title={position.notes}>{position.notes}</div>}
           </li>
         ))}
       </ul>
 
-      <div className="hidden overflow-x-auto md:block">
+      <div className="relative hidden overflow-x-auto md:block">
         <table className="min-w-full text-sm">
           <thead>
             <tr className={`${HEAD_ROW} bg-zinc-950/70`}>
@@ -137,7 +150,7 @@ export default function LeveragedHistoryTable({ positions = [], eurUsd = DEFAULT
             </tr>
           </thead>
           <tbody>
-            {positions.map((position) => (
+            {visible.map((position) => (
               <tr key={position.id} className="border-b border-zinc-800/60 text-zinc-200 last:border-b-0">
                 <td className={`${TD_TEXT} py-4 align-top text-xs text-zinc-400 whitespace-nowrap`}>
                   <div>{formatDateTime(position.closedAt)}</div>
@@ -181,12 +194,26 @@ export default function LeveragedHistoryTable({ positions = [], eurUsd = DEFAULT
                   {renderReason(position)}
                   {position.notes && <div className="mt-1 max-w-48 truncate text-[11px] text-zinc-500" title={position.notes}>{position.notes}</div>}
                 </td>
-                <td className={`${TD_NUM} py-4 align-top`}>{renderDelete(position)}</td>
+                <td className={`${TD_NUM} py-4 align-top`}>{renderMenu(position)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {totalPages > 1 && (
+        <div className="px-4 pb-4">
+          <TablePagination
+            page={safePage}
+            totalPages={totalPages}
+            start={start}
+            pageSize={PAGE_SIZE}
+            total={positions.length}
+            noun="cierres"
+            onChange={setPage}
+          />
+        </div>
+      )}
     </div>
   );
 }

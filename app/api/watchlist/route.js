@@ -6,7 +6,7 @@ import { jsonError, readJsonBody, validationError } from '@/lib/api/http';
 import { validateNewWatchlistItem } from '@/lib/validation/watchlist';
 
 /**
- * GET /api/watchlist — activos en seguimiento enriquecidos con precio actual y estado del objetivo
+ * GET /api/watchlist — activos en seguimiento enriquecidos con precio actual y con sus precios de compra y venta
  */
 export async function GET(request) {
   try {
@@ -19,17 +19,13 @@ export async function GET(request) {
 
     const watchlist = userWatchlist.map((item) => {
       const asset = assetMap.get(item.assetTicker);
-      const currentPrice = asset?.currentPrice || 0;
-      const targetPrice = item.targetPrice || 0;
 
       return {
         ...item,
-        currentPrice,
+        currentPrice: asset?.currentPrice || 0,
         name: asset?.name || item.assetTicker,
         type: asset?.type || 'STOCK',
         lastUpdated: asset?.lastUpdated ?? null,
-        priceVsTarget: targetPrice > 0 ? ((targetPrice - currentPrice) / targetPrice) * 100 : null,
-        targetReached: targetPrice > 0 ? currentPrice <= targetPrice : false,
       };
     });
 
@@ -42,7 +38,7 @@ export async function GET(request) {
 
 /**
  * POST /api/watchlist — añadir un activo (crea el asset si no existe)
- * Body: { assetTicker, targetPrice?, notes?, assetType? }
+ * Body: { assetTicker, buyPrice?, sellPrice?, notes?, assetType? }
  */
 export async function POST(request) {
   try {
@@ -52,7 +48,7 @@ export async function POST(request) {
     const validation = validateNewWatchlistItem((await readJsonBody(request)) || {});
     if (!validation.ok) return validationError(validation);
 
-    const { assetTicker, assetType, targetPrice, notes } = validation.data;
+    const { assetTicker, assetType, buyPrice, sellPrice, notes } = validation.data;
 
     const asset = await findAssetByTicker(assetTicker);
     if (!asset) {
@@ -62,7 +58,8 @@ export async function POST(request) {
     const newItem = await createWatchlistItem({
       userId: auth.userId,
       assetTicker,
-      targetPrice,
+      buyPrice,
+      sellPrice,
       notes,
     });
 

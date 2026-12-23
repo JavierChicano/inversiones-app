@@ -4,18 +4,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRefresh } from '@/app/dashboard/layout';
 import { useAuth } from '@/context/AuthContext';
 import { useCache } from '@/context/CacheContext';
-import StatsCard from '@/components/dashboard/StatsCard';
-import Amount from '@/components/Amount';
 import AddLeveragedPositionModal from '@/components/dashboard/AddLeveragedPositionModal';
 import CloseLeveragedPositionModal from '@/components/dashboard/CloseLeveragedPositionModal';
+import DeleteConfirmModal from '@/components/dashboard/DeleteConfirmModal';
 import EditLeveragedPositionModal from '@/components/dashboard/EditLeveragedPositionModal';
+import LeverageSummary from '@/components/dashboard/LeverageSummary';
 import LeveragedPositionsTable from '@/components/dashboard/LeveragedPositionsTable';
 import LeveragedHistoryTable from '@/components/dashboard/LeveragedHistoryTable';
 import HeaderAction from '@/components/dashboard/HeaderAction';
-import { CashIcon, LeverageIcon, TargetIcon, TrendingUpIcon } from '@/components/icons';
-import { formatCurrency, formatPercent, formatSignedCurrency, formatSignedPercent } from '@/lib/utils/formatters';
 import { DEFAULT_EUR_USD_RATE } from '@/lib/utils/currencyExchangeMetrics';
-import { useMainCurrency } from '@/lib/hooks/useMainCurrency';
 
 const CACHE_KEY = 'leverage-hub';
 
@@ -28,7 +25,8 @@ const EMPTY_DATA = {
     unrealizedNetPnl: 0,
     unrealizedRoi: 0,
     realizedNetPnl: 0,
-    winRate: 0,
+    winningClosed: 0,
+    swapAccrued: 0,
     liquidations: 0,
     maxLiquidationProximity: 0,
     positionsAtRisk: 0,
@@ -39,12 +37,6 @@ const EMPTY_DATA = {
   config: { liquidationLevel: 0.5 },
 };
 
-function riskColor(proximity) {
-  if (proximity >= 75) return 'red';
-  if (proximity >= 50) return 'orange';
-  return 'green';
-}
-
 export default function ApalancarPage() {
   const { token } = useAuth();
   const { refreshVersion } = useRefresh();
@@ -52,10 +44,10 @@ export default function ApalancarPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [data, setData] = useState(EMPTY_DATA);
-  const { currency, fromUsd } = useMainCurrency();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [closingPosition, setClosingPosition] = useState(null);
   const [editingPosition, setEditingPosition] = useState(null);
+  const [deletingPosition, setDeletingPosition] = useState(null);
 
   const fetchData = useCallback(
     async (skipCache = false) => {
@@ -129,28 +121,12 @@ export default function ApalancarPage() {
     setEditingPosition(null);
   };
 
-  const handleDelete = async (position) => {
-    const label = position.status === 'CLOSED' ? 'del historial' : 'abierta';
-    if (!window.confirm(`¿Eliminar la posición ${label} de ${position.assetTicker}? Esta acción no se puede deshacer.`)) return;
-
-    try {
-      await request(`/api/leverage/${position.id}`, { method: 'DELETE' }, 'No fue posible eliminar la posición');
-    } catch (deleteError) {
-      console.error(deleteError);
-      window.alert(deleteError.message);
-    }
-  };
+  const handleDelete = (id) => request(`/api/leverage/${id}`, { method: 'DELETE' }, 'No se pudo borrar la posición');
 
   const { summary } = data;
-  const unrealizedPositive = summary.unrealizedNetPnl >= 0;
-  const realizedPositive = summary.realizedNetPnl >= 0;
-  const maxProximity = Number(summary.maxLiquidationProximity || 0);
-  const liquidationLabel = formatPercent((data.config?.liquidationLevel || 0.5) * 100, 0);
   // La API da los importes en USD; la pantalla los enseña en la moneda principal (Perfil), como
   // Análisis. Los precios de los activos (en las tablas) siguen en USD: es su moneda de cotización.
   const eurUsd = Number(data.exchangeRate?.eurUsd) > 0 ? Number(data.exchangeRate.eurUsd) : DEFAULT_EUR_USD_RATE;
-  const money = (usd) => formatCurrency(fromUsd(usd || 0, eurUsd), currency);
-  const signedMoney = (usd) => formatSignedCurrency(fromUsd(usd || 0, eurUsd), currency);
 
   if (loading) {
     return (
@@ -175,70 +151,31 @@ export default function ApalancarPage() {
       {/* Sin cabecera propia: el título lo da la pestaña y la acción principal va en la cabecera del panel */}
       <HeaderAction label="Nueva posición" title="Nueva posición apalancada" onClick={() => setIsAddOpen(true)} />
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatsCard
-          title="Garantía invertida"
-          value={money(summary.marginInvested)}
-          subValue={`Exposición: ${money(summary.totalExposure)} · ${summary.openCount} ${summary.openCount === 1 ? 'posición abierta' : 'posiciones abiertas'}`}
-          sensitive
-          icon={<CashIcon className="h-5 w-5" />}
-          color="purple"
-        />
-        <StatsCard
-          title="P&L latente (neto)"
-          value={
-            <span className={unrealizedPositive ? 'text-green-500' : 'text-red-500'}>
-              <Amount>{signedMoney(summary.unrealizedNetPnl)}</Amount>
-            </span>
-          }
-          subValue={`ROI sobre garantía: ${formatSignedPercent(summary.unrealizedRoi)} · swap devengado ${money(summary.swapAccrued)}`}
-          icon={<TrendingUpIcon className="h-5 w-5" />}
-          color={unrealizedPositive ? 'green' : 'red'}
-        />
-        <StatsCard
-          title="P&L realizado (neto)"
-          value={
-            <span className={realizedPositive ? 'text-green-500' : 'text-red-500'}>
-              <Amount>{signedMoney(summary.realizedNetPnl)}</Amount>
-            </span>
-          }
-          subValue={`${summary.closedCount} cerradas · win rate ${formatPercent(summary.winRate, 0)} · ${summary.liquidations} liquidaciones`}
-          icon={<LeverageIcon className="h-5 w-5" />}
-          color={realizedPositive ? 'green' : 'red'}
-        />
-        <StatsCard
-          title="Riesgo de liquidación"
-          value={summary.openCount > 0 ? formatPercent(maxProximity, 0) : '-'}
-          subValue={
-            summary.openCount > 0
-              ? `Peor posición · ${summary.positionsAtRisk} en zona de peligro (≥ 75 %) · se liquida al ${liquidationLabel} de la garantía`
-              : `Sin posiciones abiertas · se liquida al ${liquidationLabel} de la garantía`
-          }
-          icon={<TargetIcon className="h-5 w-5" />}
-          color={summary.openCount > 0 ? riskColor(maxProximity) : 'blue'}
-        />
-      </div>
+      <LeverageSummary summary={summary} eurUsd={eurUsd} liquidationLevel={data.config?.liquidationLevel || 0.5} />
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-white">Posiciones abiertas</h3>
-          <span className="text-xs uppercase tracking-wide text-zinc-500">{data.openPositions.length} posiciones</span>
-        </div>
-        <LeveragedPositionsTable
-          positions={data.openPositions}
-          eurUsd={eurUsd}
-          onClose={setClosingPosition}
-          onEdit={setEditingPosition}
-          onDelete={handleDelete}
-        />
-      </section>
+      {/* Sin posiciones abiertas ya lo dice el resumen; el recuadro vacío solo sale a quien aún no ha operado */}
+      {(data.openPositions.length > 0 || data.closedPositions.length === 0) && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-lg font-semibold text-white">Posiciones abiertas</h3>
+            <span className="text-xs uppercase tracking-wide text-zinc-500">{data.openPositions.length} posiciones</span>
+          </div>
+          <LeveragedPositionsTable
+            positions={data.openPositions}
+            eurUsd={eurUsd}
+            onClose={setClosingPosition}
+            onEdit={setEditingPosition}
+            onDelete={setDeletingPosition}
+          />
+        </section>
+      )}
 
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-semibold text-white">Historial de cierres</h3>
           <span className="text-xs uppercase tracking-wide text-zinc-500">{data.closedPositions.length} cerradas</span>
         </div>
-        <LeveragedHistoryTable positions={data.closedPositions} eurUsd={eurUsd} onDelete={handleDelete} />
+        <LeveragedHistoryTable positions={data.closedPositions} eurUsd={eurUsd} onDelete={setDeletingPosition} />
       </section>
 
       {/* Se monta al abrirlo: así la fecha de apertura por defecto es la del momento en que se abre */}
@@ -262,6 +199,13 @@ export default function ApalancarPage() {
         onClose={() => setEditingPosition(null)}
         onSubmit={handleUpdate}
       />
+
+      {deletingPosition && (
+        <DeleteConfirmModal onClose={() => setDeletingPosition(null)} onDelete={() => handleDelete(deletingPosition.id)}>
+          ¿Borrar {deletingPosition.status === 'CLOSED' ? 'del historial la posición' : 'la posición abierta'} de{' '}
+          <strong className="text-white">{deletingPosition.assetTicker}</strong>?
+        </DeleteConfirmModal>
+      )}
     </div>
   );
 }

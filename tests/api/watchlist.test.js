@@ -16,10 +16,10 @@ describe('POST /api/watchlist', () => {
       { match: /coins\/solana/, response: { name: 'Solana', market_data: { current_price: { usd: 150 } } } },
     ]);
 
-    const { status, json } = await call(addToWatchlist, '/api/watchlist', { method: 'POST', headers: authHeaders, body: { assetTicker: 'sol', targetPrice: 100, notes: 'esperar' } });
+    const { status, json } = await call(addToWatchlist, '/api/watchlist', { method: 'POST', headers: authHeaders, body: { assetTicker: 'sol', buyPrice: 100, notes: 'esperar' } });
 
     expect(status).toBe(201);
-    expect(json.item).toMatchObject({ userId: user.id, assetTicker: 'SOL', targetPrice: 100, notes: 'esperar' });
+    expect(json.item).toMatchObject({ userId: user.id, assetTicker: 'SOL', buyPrice: 100, sellPrice: null, notes: 'esperar' });
 
     const [asset] = await query('SELECT * FROM assets WHERE ticker = ?', ['SOL']);
     expect(asset.type).toBe('CRYPTO');
@@ -41,42 +41,36 @@ describe('POST /api/watchlist', () => {
   test('validaciones y autenticación', async () => {
     const { authHeaders } = await createTestUser();
     expect((await call(addToWatchlist, '/api/watchlist', { method: 'POST', headers: authHeaders, body: {} })).status).toBe(400);
-    expect((await call(addToWatchlist, '/api/watchlist', { method: 'POST', headers: authHeaders, body: { assetTicker: 'AAPL', targetPrice: -5 } })).status).toBe(400);
+    expect((await call(addToWatchlist, '/api/watchlist', { method: 'POST', headers: authHeaders, body: { assetTicker: 'AAPL', sellPrice: -5 } })).status).toBe(400);
+    expect((await call(addToWatchlist, '/api/watchlist', { method: 'POST', headers: authHeaders, body: { assetTicker: 'AAPL', buyPrice: 200, sellPrice: 100 } })).status).toBe(400);
     expect((await call(addToWatchlist, '/api/watchlist', { method: 'POST', body: { assetTicker: 'AAPL' } })).status).toBe(401);
   });
 });
 
 describe('GET /api/watchlist', () => {
-  test('enriquece con precio actual y estado del objetivo', async () => {
+  test('devuelve el precio actual y los dos precios, cada uno opcional', async () => {
     const { authHeaders } = await createTestUser();
     await seedAssets([
       { ticker: 'AAPL', type: 'STOCK', currentPrice: 90, name: 'Apple' },
       { ticker: 'MSFT', type: 'STOCK', currentPrice: 300, name: 'Microsoft' },
     ]);
-    await call(addToWatchlist, '/api/watchlist', { method: 'POST', headers: authHeaders, body: { assetTicker: 'AAPL', targetPrice: 100 } });
-    await call(addToWatchlist, '/api/watchlist', { method: 'POST', headers: authHeaders, body: { assetTicker: 'MSFT', targetPrice: 250 } });
+    await call(addToWatchlist, '/api/watchlist', { method: 'POST', headers: authHeaders, body: { assetTicker: 'AAPL', buyPrice: 80, sellPrice: 100 } });
+    await call(addToWatchlist, '/api/watchlist', { method: 'POST', headers: authHeaders, body: { assetTicker: 'MSFT' } });
 
     const { status, json } = await call(listWatchlist, '/api/watchlist', { headers: authHeaders });
     expect(status).toBe(200);
     expect(json.watchlist).toHaveLength(2);
-
-    const aapl = json.watchlist.find((i) => i.assetTicker === 'AAPL');
-    expect(aapl).toMatchObject({ name: 'Apple', type: 'STOCK', currentPrice: 90, targetReached: true });
-    expect(aapl.priceVsTarget).toBeCloseTo(10, 9);
-
-    const msft = json.watchlist.find((i) => i.assetTicker === 'MSFT');
-    expect(msft.targetReached).toBe(false);
-    expect(msft.priceVsTarget).toBeCloseTo(-20, 9);
+    expect(json.watchlist.find((i) => i.assetTicker === 'AAPL')).toMatchObject({ name: 'Apple', type: 'STOCK', currentPrice: 90, buyPrice: 80, sellPrice: 100 });
+    expect(json.watchlist.find((i) => i.assetTicker === 'MSFT')).toMatchObject({ currentPrice: 300, buyPrice: null, sellPrice: null });
   });
 
-  test('sin precio objetivo no calcula desviación', async () => {
-    const { authHeaders } = await createTestUser();
+  test('un objetivo guardado antes de tener dos precios es el de venta', async () => {
+    const { user, authHeaders } = await createTestUser();
     await seedAssets([{ ticker: 'AAPL', currentPrice: 90 }]);
-    await call(addToWatchlist, '/api/watchlist', { method: 'POST', headers: authHeaders, body: { assetTicker: 'AAPL' } });
+    await query('INSERT INTO watchlist (user_id, asset_ticker, target_price) VALUES (?, ?, ?)', [user.id, 'AAPL', 110]);
 
     const { json } = await call(listWatchlist, '/api/watchlist', { headers: authHeaders });
-    expect(json.watchlist[0].priceVsTarget).toBeNull();
-    expect(json.watchlist[0].targetReached).toBe(false);
+    expect(json.watchlist[0]).toMatchObject({ buyPrice: null, sellPrice: 110 });
   });
 });
 
@@ -85,16 +79,21 @@ describe('/api/watchlist/[id]', () => {
     const owner = await createTestUser();
     const other = await createTestUser();
     await seedAssets([{ ticker: 'AAPL', currentPrice: 90 }]);
-    const created = await call(addToWatchlist, '/api/watchlist', { method: 'POST', headers: owner.authHeaders, body: { assetTicker: 'AAPL', targetPrice: 100 } });
+    const created = await call(addToWatchlist, '/api/watchlist', { method: 'POST', headers: owner.authHeaders, body: { assetTicker: 'AAPL', sellPrice: 100 } });
     const id = created.json.item.id;
     const params = { id: String(id) };
 
-    const updated = await call(updateItem, `/api/watchlist/${id}`, { method: 'PATCH', headers: owner.authHeaders, body: { targetPrice: 80, notes: 'bajada' } }, params);
+    const updated = await call(updateItem, `/api/watchlist/${id}`, { method: 'PATCH', headers: owner.authHeaders, body: { buyPrice: 80, notes: 'bajada' } }, params);
     expect(updated.status).toBe(200);
-    expect(updated.json.item).toMatchObject({ id, targetPrice: 80, notes: 'bajada' });
+    expect(updated.json.item).toMatchObject({ id, buyPrice: 80, sellPrice: 100, notes: 'bajada' });
 
-    const cleared = await call(updateItem, `/api/watchlist/${id}`, { method: 'PATCH', headers: owner.authHeaders, body: { targetPrice: null } }, params);
-    expect(cleared.json.item.targetPrice).toBeNull();
+    const cleared = await call(updateItem, `/api/watchlist/${id}`, { method: 'PATCH', headers: owner.authHeaders, body: { sellPrice: null } }, params);
+    expect(cleared.json.item).toMatchObject({ buyPrice: 80, sellPrice: null });
+
+    // Un solo precio también se compara con el que ya estaba guardado
+    const crossed = await call(updateItem, `/api/watchlist/${id}`, { method: 'PATCH', headers: owner.authHeaders, body: { sellPrice: 70 } }, params);
+    expect(crossed.status).toBe(400);
+    expect(crossed.json.error).toBe('El precio de compra debe ser menor que el de venta');
 
     expect((await call(updateItem, `/api/watchlist/${id}`, { method: 'PATCH', headers: owner.authHeaders, body: {} }, params)).status).toBe(400);
     expect((await call(updateItem, `/api/watchlist/${id}`, { method: 'PATCH', headers: other.authHeaders, body: { notes: 'x' } }, params)).status).toBe(404);
