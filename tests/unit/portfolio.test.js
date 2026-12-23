@@ -4,7 +4,6 @@ import {
   buildHoldings,
   buildPortfolio,
   daysBetween,
-  sampleSeries,
   sortTransactionsChronologically,
   summarizeClosedPositions,
   summarizeOpenPositions,
@@ -306,33 +305,5 @@ describe('buildHoldings', () => {
       (ticker) => ticker === 'BTC'
     );
     expect(holdings).toEqual({ BTC: 0.75 });
-  });
-});
-
-describe('sampleSeries', () => {
-  const series = Array.from({ length: 10 }, (_, i) => ({ date: new Date(2024, 0, i + 1), i }));
-
-  test('sin opciones devuelve la serie intacta', () => {
-    expect(sampleSeries(series)).toBe(series);
-  });
-
-  test('sampleEvery conserva extremos y múltiplos del paso', () => {
-    expect(sampleSeries(series, { sampleEvery: 3 }).map((s) => s.i)).toEqual([0, 3, 6, 9]);
-  });
-
-  test('maxItems reparte uniformemente y conserva extremos', () => {
-    const sampled = sampleSeries(series, { maxItems: 4 }).map((s) => s.i);
-    expect(sampled[0]).toBe(0);
-    expect(sampled[sampled.length - 1]).toBe(9);
-    expect(sampled).toHaveLength(4);
-  });
-
-  test('maxItems = 1 devuelve el último punto', () => {
-    expect(sampleSeries(series, { maxItems: 1 }).map((s) => s.i)).toEqual([9]);
-  });
-
-  test('no repite puntos con la misma fecha', () => {
-    const sameDate = Array.from({ length: 5 }, () => ({ date: new Date(2024, 0, 1) }));
-    expect(sampleSeries(sameDate, { maxItems: 3 })).toHaveLength(1);
   });
 });

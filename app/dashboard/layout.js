@@ -6,12 +6,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import DashboardNav from '@/components/dashboard/DashboardNav';
 import { DEFAULT_SKY, localHour, skyColor } from '@/components/home/dialGeometry';
 import { useNowMinute } from '@/lib/hooks/useNow';
+import { useRefreshOnReturn } from '@/lib/hooks/useRefreshOnReturn';
 
 const RefreshContext = createContext(null);
 
 /**
  * `handleRefresh` vacía la caché y aumenta `refreshVersion`; las páginas lo incluyen en las
- * dependencias de su efecto de carga para volver a pedir datos sin recargar la página.
+ * dependencias de su efecto de carga para volver a pedir datos sin recargar la página. Al recargar
+ * dejan en pantalla lo que había hasta que llega lo nuevo, sin volver al estado de carga. También
+ * ocurre solo al volver a la pestaña con datos viejos (useRefreshOnReturn).
  */
 export function useRefresh() {
   const context = useContext(RefreshContext);
@@ -48,10 +51,17 @@ export default function DashboardLayout({ children }) {
     if (hasNoSession) logout();
   }, [hasNoSession, logout]);
 
-  const handleRefresh = useCallback(() => {
+  const reload = useCallback(() => {
     invalidateAllDashboardData();
     setRefreshVersion((version) => version + 1);
   }, [invalidateAllDashboardData]);
+
+  const markFresh = useRefreshOnReturn(reload);
+
+  const handleRefresh = useCallback(() => {
+    markFresh();
+    reload();
+  }, [markFresh, reload]);
 
   const value = useMemo(() => ({ handleRefresh, refreshVersion }), [handleRefresh, refreshVersion]);
 

@@ -49,15 +49,13 @@ export default function StakingHubPage() {
       const cached = getCachedData('staking-hub');
       if (cached) {
         setData(cached);
+        setError(null);
         setLoading(false);
         return;
       }
     }
 
     try {
-      setLoading(true);
-      setError(null);
-
       const response = await fetch('/api/staking', {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -70,6 +68,7 @@ export default function StakingHubPage() {
 
       const responseData = await response.json();
       setData(responseData);
+      setError(null);
       setCachedData('staking-hub', responseData);
     } catch (fetchError) {
       console.error(fetchError);

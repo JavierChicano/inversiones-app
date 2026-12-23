@@ -2,10 +2,10 @@ import { NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/request';
 import { findAllUserTransactions } from '@/lib/repository/transaction.repository';
 import { findAssetsByTickers } from '@/lib/repository/asset.repository';
-import { findSnapshotsByUser } from '@/lib/repository/portfolio.repository';
+import { findSampledSnapshotsByUser, findSnapshotsByUser } from '@/lib/repository/portfolio.repository';
 import { jsonError } from '@/lib/api/http';
 import { toValidDate } from '@/lib/validation/common';
-import { buildDashboardStats, buildPortfolio, realizedGainAt, sampleSeries, toTime } from '@/lib/utils/portfolio';
+import { buildDashboardStats, buildPortfolio, realizedGainAt, toTime } from '@/lib/utils/portfolio';
 import { DEFAULT_EUR_USD_RATE } from '@/lib/utils/currencyExchangeMetrics';
 import { findLeveragedPositionsByUser } from '@/lib/repository/leverage.repository';
 import { enrichLeveragedPositions, summarizeLeveragedPositions } from '@/lib/utils/leverage';
@@ -19,7 +19,7 @@ function parseIntParam(value, fallback, min) {
 
 /**
  * GET /api/dashboard/stats
- * Query: startDate, endDate (rango de snapshots), sampleEvery, maxSnapshots, onlyProgression=1
+ * Query: startDate, endDate (rango de snapshots), maxSnapshots (puntos de la progresión; sin él, todos), onlyProgression=1
  */
 export async function GET(request) {
   try {
@@ -29,18 +29,16 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const startDate = toValidDate(searchParams.get('startDate'));
     const endDate = toValidDate(searchParams.get('endDate'));
-    const sampleEvery = parseIntParam(searchParams.get('sampleEvery'), 1, 1);
     const maxSnapshots = parseIntParam(searchParams.get('maxSnapshots'), 0, 0);
     const onlyProgression = searchParams.get('onlyProgression') === '1';
 
     const [userTransactions, snapshots] = await Promise.all([
       findAllUserTransactions(auth.userId),
-      findSnapshotsByUser(auth.userId, { startDate, endDate }),
+      // Con un máximo de puntos, el recorte lo hace la consulta: no se leen los que no se van a pintar
+      maxSnapshots > 0
+        ? findSampledSnapshotsByUser(auth.userId, { startDate, endDate, maxItems: maxSnapshots })
+        : findSnapshotsByUser(auth.userId, { startDate, endDate }).then((rows) => rows.reverse()),
     ]);
-
-    // Snapshots llegan en orden descendente; la progresión se devuelve en orden cronológico
-    const ascending = [...snapshots].reverse();
-    const sampledSnapshots = sampleSeries(ascending, { sampleEvery, maxItems: maxSnapshots });
 
     const portfolio = buildPortfolio(userTransactions);
 
@@ -49,10 +47,10 @@ export async function GET(request) {
     // haría desaparecer la ganancia (o la pérdida) del "rendimiento del periodo".
     const realizedByPoint = realizedGainAt(
       portfolio.realizedTrades,
-      sampledSnapshots.map((snap) => snap.date)
+      snapshots.map((snap) => snap.date)
     );
 
-    const progression = sampledSnapshots.map((snap, index) => ({
+    const progression = snapshots.map((snap, index) => ({
       date: new Date(snap.date).toISOString(),
       value: snap.totalValue,
       invested: snap.totalInvested,
@@ -81,9 +79,7 @@ export async function GET(request) {
       }));
 
     const progressionMeta = {
-      snapshotsQueried: snapshots.length,
       snapshotsReturned: progression.length,
-      sampleEvery,
       maxSnapshots: maxSnapshots || null,
       transactionsReturned: transactionsForChart.length,
       range: {
@@ -145,8 +141,10 @@ export async function GET(request) {
         winRate: stats.winRate,
         totalFees: stats.totalFees,
         closedPositions: stats.closedPositions,
+        winningTrades: portfolio.realizedTrades.filter((trade) => trade.gainLoss > 0).length,
       },
-      stockDistribution,
+      // El nombre del activo solo es para enseñarlo: el motor de cartera trabaja con tickers
+      stockDistribution: stockDistribution.map((item) => ({ ...item, name: assetMap.get(item.ticker)?.name ?? null })),
       progression,
       transactions: transactionsForChart,
       progressionMeta,
@@ -154,6 +152,7 @@ export async function GET(request) {
       leverage: {
         openCount: leverageSummary.openCount,
         closedCount: leverageSummary.closedCount,
+        winningClosed: leverageSummary.winningClosed,
         marginInvested: { usd: leverageSummary.marginInvested, eur: leverageSummary.marginInvested * usdEurRate },
         totalExposure: { usd: leverageSummary.totalExposure, eur: leverageSummary.totalExposure * usdEurRate },
         unrealizedNetPnl: { usd: leverageSummary.unrealizedNetPnl, eur: leverageSummary.unrealizedNetPnl * usdEurRate },

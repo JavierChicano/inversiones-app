@@ -67,13 +67,12 @@ export default function ProfilePage() {
       const cached = getCachedData('dashboard-stats') || getCachedData('profile-stats');
       if (cached) {
         setStats({ stats: cached.stats, leverage: cached.leverage });
+        setStatsError('');
         setStatsLoading(false);
         return;
       }
 
       try {
-        setStatsLoading(true);
-        setStatsError('');
         const now = new Date().toISOString();
         const params = new URLSearchParams({ startDate: now, endDate: now, maxSnapshots: '1' });
         const response = await fetch(`/api/dashboard/stats?${params.toString()}`, {
@@ -87,6 +86,7 @@ export default function ProfilePage() {
 
         if (!cancelled) {
           setStats({ stats: data.stats, leverage: data.leverage });
+          setStatsError('');
           setCachedData('profile-stats', data);
         }
       } catch (err) {
@@ -114,13 +114,12 @@ export default function ProfilePage() {
       const cached = getCachedData('profile-contributions');
       if (cached) {
         setContributions(cached);
+        setContributionsError('');
         setContributionsLoading(false);
         return;
       }
 
       try {
-        setContributionsLoading(true);
-        setContributionsError('');
         const response = await fetch('/api/profile/contributions', {
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -132,6 +131,7 @@ export default function ProfilePage() {
 
         if (!cancelled) {
           setContributions(data);
+          setContributionsError('');
           setCachedData('profile-contributions', data);
         }
       } catch (err) {

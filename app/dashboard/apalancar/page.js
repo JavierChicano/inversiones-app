@@ -65,20 +65,20 @@ export default function ApalancarPage() {
         const cached = getCachedData(CACHE_KEY);
         if (cached) {
           setData(cached);
+          setError(null);
           setLoading(false);
           return;
         }
       }
 
       try {
-        setLoading(true);
-        setError(null);
         const response = await fetch('/api/leverage', { headers: { Authorization: `Bearer ${token}` } });
         if (!response.ok) {
           throw new Error('No se pudieron cargar las posiciones apalancadas');
         }
         const responseData = await response.json();
         setData(responseData);
+        setError(null);
         setCachedData(CACHE_KEY, responseData);
       } catch (fetchError) {
         console.error(fetchError);

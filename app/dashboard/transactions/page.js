@@ -31,14 +31,13 @@ export default function TransactionsPage() {
       const cached = getCachedData('transactions');
       if (cached) {
         setTransactions(cached);
+        setError(null);
         setLoading(false);
         return;
       }
     }
 
     try {
-      setLoading(true);
-      setError(null);
       const response = await fetch("/api/transactions", {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -51,6 +50,7 @@ export default function TransactionsPage() {
 
       const data = await response.json();
       setTransactions(data.transactions || []);
+      setError(null);
       // Guardar en caché
       setCachedData('transactions', data.transactions || []);
     } catch (err) {

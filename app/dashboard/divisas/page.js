@@ -33,14 +33,13 @@ export default function DivisasPage() {
         setExchanges(cached.exchanges || []);
         setSummary(cached.summary || null);
         setCurrentRates(cached.currentRate || null);
+        setError(null);
         setLoading(false);
         return;
       }
     }
 
     try {
-      setLoading(true);
-      setError(null);
       const response = await fetch("/api/currency-exchanges", {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -55,6 +54,7 @@ export default function DivisasPage() {
       setExchanges(data.exchanges || []);
       setSummary(data.summary || null);
       setCurrentRates(data.currentRate || null);
+      setError(null);
       setCachedData("currency-exchanges", data);
     } catch (err) {
       setError(err.message);

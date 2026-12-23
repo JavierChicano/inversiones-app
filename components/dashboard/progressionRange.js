@@ -58,33 +58,12 @@ export function buildProgressionRequest(timeRange, customRange = {}, now = new D
     if (!fromDate || !toDate) return null;
   }
 
-  const spanDays = fromDate ? Math.max(1, Math.ceil((toDate - fromDate) / DAY_MS)) : 1000;
+  const spanDays = fromDate ? Math.max(1, Math.ceil((toDate - fromDate) / DAY_MS)) : Infinity;
 
-  let sampleEvery = 1;
-  let maxSnapshots = 240;
+  // Los puntos que dibuja el gráfico: el servidor lee y envía solo esos (los snapshots son horarios)
+  const maxSnapshots = spanDays <= 35 ? 60 : spanDays <= 120 ? 90 : spanDays <= 370 ? 130 : 180;
 
-  if (spanDays <= 7) {
-    sampleEvery = 1;
-    maxSnapshots = 220;
-  } else if (spanDays <= 30) {
-    sampleEvery = 1;
-    maxSnapshots = 260;
-  } else if (spanDays <= 90) {
-    sampleEvery = 2;
-    maxSnapshots = 300;
-  } else if (spanDays <= 365) {
-    sampleEvery = 4;
-    maxSnapshots = 365;
-  } else {
-    sampleEvery = 8;
-    maxSnapshots = 420;
-  }
-
-  const params = new URLSearchParams({
-    onlyProgression: '1',
-    sampleEvery: String(sampleEvery),
-    maxSnapshots: String(maxSnapshots),
-  });
+  const params = new URLSearchParams({ onlyProgression: '1', maxSnapshots: String(maxSnapshots) });
 
   if (fromDate) {
     params.set('startDate', fromDate.toISOString());

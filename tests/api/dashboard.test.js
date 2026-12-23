@@ -47,17 +47,19 @@ describe('GET /api/dashboard/stats', () => {
     expect(json.stats.winRate).toBe(100);
     expect(json.stats.totalFees).toBe(15);
     expect(json.stats.closedPositions).toBe(1);
+    expect(json.stats.winningTrades).toBe(1);
+    expect(json.leverage).toMatchObject({ closedCount: 0, winningClosed: 0 });
 
     expect(json.stockDistribution.map((p) => p.ticker)).toEqual(['BTC', 'AAPL']);
     expect(json.stockDistribution[1]).toMatchObject({ quantity: 15, avgBuyPrice: 94, currentPrice: 110, type: 'STOCK' });
     expect(json.stockDistribution[1].openLots).toHaveLength(2);
+    expect(json.stockDistribution.every((p) => 'name' in p)).toBe(true);
 
     // Sin snapshots se genera un punto con los datos actuales
     expect(json.progression).toHaveLength(1);
     expect(json.progression[0]).toMatchObject({ value: 26650, invested: 21410 });
     expect(json.transactions).toHaveLength(4);
     expect(json.transactions[0].ticker).toBe('AAPL'); // cronológico
-    expect(json.progressionMeta.snapshotsQueried).toBe(0);
   });
 
   test('devuelve la progresión de snapshots filtrada, muestreada y en orden cronológico', async () => {
@@ -75,15 +77,41 @@ describe('GET /api/dashboard/stats', () => {
     const { json } = await call(dashboardStats, '/api/dashboard/stats?startDate=2026-01-05T00:00:00Z&endDate=2026-01-20T00:00:00Z&maxSnapshots=5&onlyProgression=1', { headers: authHeaders });
 
     expect(json.stats).toBeUndefined();
-    expect(json.progressionMeta.snapshotsQueried).toBe(16);
+    expect(json.progressionMeta.snapshotsReturned).toBe(5);
     expect(json.progression).toHaveLength(5);
     expect(json.progression[0].value).toBe(1004);
     expect(json.progression[4].value).toBe(1019);
     expect(json.progression[0].netGain).toBe(4);
     expect(json.transactions).toHaveLength(0); // ninguna transacción en 2026
 
-    const sampled = await call(dashboardStats, '/api/dashboard/stats?sampleEvery=10', { headers: authHeaders });
-    expect(sampled.json.progression.map((p) => p.value)).toEqual([1000, 1010, 1020, 1029]);
+    // Equidistantes en el tiempo: cada punto es el último snapshot guardado hasta ese instante
+    expect(json.progression.map((p) => p.value)).toEqual([1004, 1007, 1011, 1015, 1019]);
+
+    const all = await call(dashboardStats, '/api/dashboard/stats', { headers: authHeaders });
+    expect(all.json.progression.map((p) => p.value)).toEqual(Array.from({ length: 30 }, (_, i) => 1000 + i));
+
+    const latest = await call(dashboardStats, '/api/dashboard/stats?maxSnapshots=1', { headers: authHeaders });
+    expect(latest.json.progression.map((p) => p.value)).toEqual([1029]);
+  });
+
+  test('la progresión muestreada no mezcla usuarios, no repite puntos y aguanta rangos vacíos y huecos', async () => {
+    const { user, authHeaders } = await createTestUser();
+    const other = await createTestUser();
+    const at = (day, hour = 0) => new Date(Date.UTC(2026, 0, day, hour));
+    await db.insert(portfolioSnapshots).values([
+      ...[at(1), at(1, 1), at(1, 2), at(20)].map((date, i) => ({ userId: user.id, date, totalInvested: 100, totalValue: 100 + i })),
+      ...Array.from({ length: 40 }, (_, i) => ({ userId: other.user.id, date: at(1 + i / 2, 12), totalInvested: 1, totalValue: 1 })),
+    ]);
+    const values = async (query) =>
+      (await call(dashboardStats, `/api/dashboard/stats?onlyProgression=1&${query}`, { headers: authHeaders })).json.progression.map((p) => p.value);
+
+    // Los instantes que caen en el hueco repiten el último valor, y sale una sola vez
+    expect(await values('maxSnapshots=10')).toEqual([100, 102, 103]);
+    // Con puntos de sobra están todos
+    expect(await values('maxSnapshots=1000')).toEqual([100, 101, 102, 103]);
+    expect(await values('maxSnapshots=999999')).toEqual([100, 101, 102, 103]);
+    expect(await values('maxSnapshots=10&startDate=2027-01-01')).toEqual([]);
+    expect(await values('maxSnapshots=10&startDate=2026-01-10&endDate=2026-01-30')).toEqual([103]);
   });
 
   test('usuario sin transacciones devuelve ceros sin errores', async () => {

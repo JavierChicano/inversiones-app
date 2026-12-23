@@ -41,27 +41,29 @@ describe('registro de ECharts', () => {
     expect(typeof echarts.graphic.LinearGradient).toBe('function');
   });
 
-  test('ProgressionChart: líneas con área degradada, markPoint, leyenda y tooltip de eje', () => {
+  test('ProgressionChart: líneas con eje de tiempo, tooltip de eje y burbujas dibujadas encima', () => {
     const { svg, missing } = render({
-      tooltip: { trigger: 'axis' },
-      legend: { data: ['Valor Total', 'Invertido'] },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'line' } },
       grid: { containLabel: true },
-      xAxis: { type: 'category', data: ['a', 'b', 'c'] },
+      xAxis: { type: 'time', axisLabel: { customValues: [0, 86_400_000] } },
       yAxis: { type: 'value', scale: true },
-      series: [
+      graphic: [
         {
-          name: 'Valor Total',
-          type: 'line',
-          smooth: true,
-          data: [1, 2, 3],
-          areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#000' }, { offset: 1, color: '#fff' }]) },
-          markPoint: { symbol: 'pin', data: [{ coord: [1, 2], value: '▲AAPL' }] },
+          type: 'group',
+          children: [
+            { type: 'rect', shape: { x: 0, y: 0, width: 60, height: 24, r: 12 } },
+            { type: 'circle', shape: { cx: 12, cy: 12, r: 8 } },
+            { type: 'text', style: { text: 'AAPL' } },
+          ],
         },
-        { name: 'Invertido', type: 'line', data: [1, 1, 1], lineStyle: { type: 'dashed' } },
+      ],
+      series: [
+        { name: 'Valor', type: 'line', data: [[0, 1], [86_400_000, 2]], areaStyle: { opacity: 0.1 } },
+        { name: 'Invertido', type: 'line', step: 'end', data: [[0, 1], [86_400_000, 1]] },
       ],
     });
     expect(missing).toEqual([]);
-    expect(svg).toContain('<svg');
+    expect(svg).toContain('AAPL');
   });
 
   test('RealizedGainsChart: línea + barras', () => {
@@ -74,24 +76,6 @@ describe('registro de ECharts', () => {
       series: [
         { name: 'Acumulada', type: 'line', data: [1, 2], symbol: 'circle' },
         { name: 'Periodo', type: 'bar', data: [{ value: 1, itemStyle: { color: '#0f0' } }, { value: -1 }] },
-      ],
-    });
-    expect(missing).toEqual([]);
-  });
-
-  test('StockDistributionChart / WinRateChart: tarta con texto gráfico y leyenda', () => {
-    const { missing } = render({
-      tooltip: { trigger: 'item' },
-      legend: { orient: 'vertical' },
-      graphic: [{ type: 'text', left: 'center', top: 'center', style: { text: '$1.000' } }],
-      series: [
-        {
-          type: 'pie',
-          radius: ['50%', '75%'],
-          label: { show: true, formatter: '{b}', rich: { name: { fontSize: 14 } } },
-          labelLine: { show: true },
-          data: [{ value: 60, name: 'AAPL' }, { value: 40, name: 'BTC' }],
-        },
       ],
     });
     expect(missing).toEqual([]);

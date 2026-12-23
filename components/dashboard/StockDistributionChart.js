@@ -1,336 +1,134 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import * as echarts from '@/lib/charts/echarts';
-import { usePrivacy } from '@/context/PrivacyContext';
-import { useMainCurrency } from '@/lib/hooks/useMainCurrency';
+import { useMemo, useState } from 'react';
 import Amount from '../Amount';
+import { useMainCurrency } from '@/lib/hooks/useMainCurrency';
 import { formatCurrency, formatPercent } from '@/lib/utils/formatters';
+import { buildSlices } from './allocationSlices';
 
-const MASK = '•••••';
+const RADIUS = 40;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+/** Separación entre porciones, en unidades del dibujo (100 × 100) */
+const GAP = 1.6;
 
-/**
- * Colores de las porciones: vivos y sin rojos, rosas ni verdes (en la app el rojo es pérdida y el
- * verde ganancia). Es el orden más saturado que pasa el validador de la skill de visualización en
- * modo oscuro sobre el fondo de la tarjeta (#101012): banda de luminosidad, croma, contraste ≥ 3:1
- * y separación entre vecinas ≥ 8 con daltonismo y ≥ 15 sin él. En un anillo la última porción
- * toca a la primera, así que también se validó ese cierre para 3 a 10 porciones: todos pasan
- * (con 4, daltonismo 6,6, en la franja que la skill admite con codificación secundaria: cada
- * porción lleva su nombre fuera y un hueco de 2 px). Con pocas posiciones, las primeras son tres
- * familias bien distintas: violeta, celeste y naranja.
- */
-const SLICE_COLORS = [
-  '#7c3aed', // violeta
-  '#0ea5e9', // celeste
-  '#ea580c', // naranja
-  '#3b82f6', // azul
-  '#b45309', // ámbar
-  '#818cf8', // índigo
-  '#c2410c', // teja
-  '#0284c7', // azul cielo oscuro
-  '#ca8a04', // dorado
-  '#0891b2', // cian
+const TYPES = [
+  { key: 'STOCK', label: 'Acciones', color: '#338ced' },
+  { key: 'CRYPTO', label: 'Cripto', color: '#e76624' },
 ];
-/** A partir de la undécima posición, las más pequeñas se juntan en "Otros" (gris neutro) */
-const OTHERS_COLOR = '#71717a';
-const OTHERS_LABEL = 'Otros';
 
 /**
- * Porciones del anillo en orden alfabético de ticker, cada una con su color: el color sigue al
- * activo y no a su tamaño, así que no cambia cuando cambian los precios. Con más posiciones que
- * colores, las menores se agrupan en "Otros".
- * @param {Array<{ ticker: string, currentValue: number }>} positions
+ * Reparto de la cartera por valor actual: anillo, leyenda con porcentajes y barra acciones/cripto
+ * (propuestas 3.2 y 3.6). Es una sección de la tarjeta del resumen, no una tarjeta. Al señalar una
+ * porción, o su línea de la leyenda, el centro del anillo enseña su nombre, su peso y su valor.
+ *
+ * @param {{ data: Array<{ ticker: string, type: string, currentValue: number }>, exchangeRate: number }} props
+ *   los valores llegan en USD
  */
-function buildSlices(positions) {
-  const bySize = [...positions].sort((a, b) => b.currentValue - a.currentValue);
-  const named = bySize.slice(0, SLICE_COLORS.length).sort((a, b) => a.ticker.localeCompare(b.ticker));
-  const rest = bySize.slice(SLICE_COLORS.length);
+export default function StockDistributionChart({ data = [], exchangeRate = 1.1 }) {
+  const { currency, fromUsd } = useMainCurrency();
+  const [activeName, setActiveName] = useState(null);
 
-  const slices = named.map((item, index) => ({
-    value: item.currentValue,
-    name: item.ticker,
-    itemStyle: { color: SLICE_COLORS[index] },
+  const total = data.reduce((sum, item) => sum + item.currentValue, 0);
+  const slices = useMemo(() => buildSlices(data), [data]);
+
+  if (!(total > 0)) {
+    return <p className="flex h-full min-h-32 items-center justify-center text-sm text-zinc-500">Reparto sin datos</p>;
+  }
+
+  const percentOf = (value) => (value / total) * 100;
+  const active = slices.find((slice) => slice.name === activeName);
+  const highlight = (name) => ({ onPointerEnter: () => setActiveName(name), onPointerLeave: () => setActiveName(null) });
+
+  const arcs = slices.map((slice, index) => ({
+    ...slice,
+    start: (slices.slice(0, index).reduce((sum, item) => sum + item.value, 0) / total) * CIRCUMFERENCE,
+    length: (slice.value / total) * CIRCUMFERENCE,
+  }));
+  // Leyenda de mayor a menor, con "Otros" siempre al final
+  const legend = [...slices].sort((a, b) => Number(a.isOthers) - Number(b.isOthers) || b.value - a.value);
+  const types = TYPES.map((type) => ({
+    ...type,
+    value: data.filter((item) => item.type === type.key).reduce((sum, item) => sum + item.currentValue, 0),
   }));
 
-  if (rest.length > 0) {
-    slices.push({
-      value: rest.reduce((sum, item) => sum + item.currentValue, 0),
-      name: OTHERS_LABEL,
-      itemStyle: { color: OTHERS_COLOR },
-    });
-  }
-
-  return slices;
-}
-
-/** Hueco horizontal que necesita una etiqueta exterior (nombre y porcentaje) junto al anillo */
-const LABEL_ROOM = 92;
-/** Por debajo de este radio el anillo no luce: se quitan las etiquetas exteriores */
-const MIN_OUTER = 90;
-
-/**
- * Dónde y de qué tamaño va el anillo, en píxeles, según el sitio que hay:
- * - "wide": leyenda a la derecha y etiquetas fuera (tarjeta ancha);
- * - "stacked": leyenda debajo y etiquetas fuera;
- * - "compact": leyenda debajo con el porcentaje y sin etiquetas fuera (móvil), anillo más grande.
- * El total del centro toma el mayor tamaño de letra que cabe en el hueco.
- * @param {number} width
- * @param {number} height
- * @param {number} totalLength - caracteres de la cifra del centro
- */
-function computeLayout(width, height, totalLength) {
-  const LEGEND_RIGHT_WIDTH = 96;
-  const LEGEND_BOTTOM_HEIGHT = 44;
-
-  const wideCx = (width - LEGEND_RIGHT_WIDTH) / 2;
-  const wideOuter = Math.min(height / 2 - 30, wideCx - LABEL_ROOM);
-
-  const stackedCy = (height - LEGEND_BOTTOM_HEIGHT) / 2;
-  const stackedOuter = Math.min(stackedCy - 26, width / 2 - LABEL_ROOM);
-
-  let layout;
-  if (wideOuter >= MIN_OUTER + 10) {
-    layout = { legend: 'right', outsideLabels: true, center: [wideCx, height / 2], outer: wideOuter };
-  } else if (stackedOuter >= MIN_OUTER) {
-    layout = { legend: 'bottom', outsideLabels: true, center: [width / 2, stackedCy], outer: stackedOuter };
-  } else {
-    const outer = Math.max(40, Math.min(stackedCy - 8, width / 2 - 8));
-    layout = { legend: 'bottom', outsideLabels: false, center: [width / 2, stackedCy], outer };
-  }
-
-  const inner = Math.round(layout.outer * 0.69);
-  // Cifras en negrita: unas 0,6 em de ancho por carácter; se deja un margen dentro del hueco
-  const fitting = Math.floor((inner * 2 * 0.84) / (Math.max(totalLength, 1) * 0.6));
-  return { ...layout, outer: Math.round(layout.outer), inner, totalFontSize: Math.max(13, Math.min(24, fitting)) };
-}
-
-export default function StockDistributionChart({ data, exchangeRate = 1.1 }) {
-  const chartRef = useRef(null);
-  const chartInstance = useRef(null);
-  const { hidden } = usePrivacy();
-  const { currency, fromUsd } = useMainCurrency();
-
-  const totalValueUSD = data
-    ? data.reduce((sum, item) => sum + item.currentValue, 0)
-    : 0;
-
-  // Los valores llegan en USD; el gráfico los enseña en la moneda principal, como el resto de la Vista General
-  const toMainText = (usd) => formatCurrency(fromUsd(usd, exchangeRate), currency);
-
-  const summaryItems = data
-    ? [
-        {
-          key: 'STOCK',
-          label: 'Acciones',
-          color: '#3b82f6',
-          value: data.filter((item) => item.type === 'STOCK').reduce((sum, item) => sum + item.currentValue, 0),
-        },
-        {
-          key: 'CRYPTO',
-          label: 'Cripto',
-          color: '#eab308',
-          value: data.filter((item) => item.type === 'CRYPTO').reduce((sum, item) => sum + item.currentValue, 0),
-        },
-      ]
-    : [];
-
-  useEffect(() => {
-    if (!chartRef.current) return;
-
-    // Si no hay datos, no inicializar el gráfico
-    if (!data || data.length === 0) return;
-
-    // Inicializar o reutilizar instancia existente
-    if (!chartInstance.current) {
-      chartInstance.current = echarts.init(chartRef.current);
-    }
-
-    const chart = chartInstance.current;
-    const slices = buildSlices(data);
-    const totalText = hidden ? MASK : toMainText(totalValueUSD);
-    const percentByName = Object.fromEntries(
-      slices.map((slice) => [slice.name, totalValueUSD > 0 ? (slice.value / totalValueUSD) * 100 : 0])
-    );
-
-    // Disposición calculada con el tamaño real del contenedor (cambia con la tarjeta, no con la ventana)
-    const render = () => {
-      const { clientWidth: width, clientHeight: height } = chartRef.current ?? {};
-      if (!width || !height) return;
-
-      const layout = computeLayout(width, height, totalText.length);
-      chart.setOption(buildOption(layout));
-      chart.resize();
-    };
-
-    const buildOption = (layout) => ({
-      backgroundColor: 'transparent',
-      tooltip: {
-        trigger: 'item',
-        backgroundColor: 'rgba(0, 0, 0, 0.9)',
-        borderColor: '#333',
-        textStyle: {
-          color: '#fff',
-        },
-        formatter: (params) => {
-          return `
-            <strong>${params.name}</strong><br/>
-            Valor: ${hidden ? MASK : toMainText(params.value)}<br/>
-            Porcentaje: ${formatPercent(params.percent)}
-          `;
-        },
-      },
-      legend: {
-        // Solo las porciones: la serie del total no es una entrada de la leyenda
-        data: slices.map((slice) => slice.name),
-        // Valores explícitos en las dos disposiciones: setOption fusiona y un undefined no borraría el anterior
-        orient: layout.legend === 'right' ? 'vertical' : 'horizontal',
-        left: layout.legend === 'right' ? 'auto' : 'center',
-        right: layout.legend === 'right' ? 0 : 'auto',
-        top: layout.legend === 'right' ? 'middle' : 'auto',
-        bottom: layout.legend === 'right' ? 'auto' : 0,
-        itemGap: 14,
-        // Sin etiquetas fuera del anillo (pantallas estrechas), la leyenda lleva el porcentaje
-        formatter: (name) =>
-          layout.outsideLabels ? name : `${name} · ${formatPercent(percentByName[name] ?? 0, 1)}`,
-        textStyle: {
-          color: '#a1a1aa',
-        },
-      },
-      series: [
-        // El total, centrado por ECharts en el hueco del anillo: una serie transparente con el
-        // mismo centro y una sola etiqueta en su centro. Sigue al anillo sea cual sea el ancho, el
-        // diseño o lo larga que sea la cifra, sin posiciones a mano.
-        {
-          id: 'total',
-          name: 'Total',
-          type: 'pie',
-          center: layout.center,
-          radius: [0, layout.inner],
-          silent: true,
-          legendHoverLink: false,
-          tooltip: { show: false },
-          emphasis: { disabled: true },
-          itemStyle: { color: 'transparent' },
-          labelLine: { show: false },
-          label: {
-            show: true,
-            position: 'center',
-            formatter: () => totalText,
-            color: '#ffffff',
-            fontSize: layout.totalFontSize,
-            fontWeight: 'bold',
-          },
-          data: [{ value: 1, name: 'Total' }],
-        },
-        {
-          id: 'slices',
-          name: 'Stock Distribution',
-          type: 'pie',
-          radius: [layout.inner, layout.outer],
-          center: layout.center,
-          avoidLabelOverlap: true,
-          itemStyle: {
-            borderRadius: 10,
-            borderColor: '#18181b',
-            borderWidth: 2,
-          },
-          label: {
-            show: layout.outsideLabels,
-            position: 'outside',
-            formatter: (params) => {
-              // Mostrar nombre y porcentaje fuera del sector
-              return `{name|${params.name}}\n{percent|${formatPercent(params.percent, 1)}}`;
-            },
-            rich: {
-              name: {
-                color: '#fff',
-                fontSize: 14,
-                fontWeight: 'bold',
-                lineHeight: 20,
-              },
-              percent: {
-                color: '#a1a1aa',
-                fontSize: 12,
-                lineHeight: 18,
-              },
-            },
-          },
-          emphasis: {
-            scaleSize: 6,
-            label: {
-              show: layout.outsideLabels,
-              fontSize: 16,
-              fontWeight: 'bold',
-            },
-          },
-          labelLine: {
-            show: layout.outsideLabels,
-            length: 12,
-            length2: 10,
-            lineStyle: {
-              color: '#52525b',
-              width: 1,
-            },
-          },
-          data: slices,
-        },
-      ],
-    });
-
-    render();
-
-    // El gráfico ocupa el alto que le deja la tarjeta: se recalcula con su contenedor, no solo con
-    // la ventana (la rejilla del panel decide ese alto después de montarse)
-    const resizeObserver = new ResizeObserver(render);
-    resizeObserver.observe(chartRef.current);
-
-    return () => {
-      resizeObserver.disconnect();
-      if (chartInstance.current) {
-        chartInstance.current.dispose();
-        chartInstance.current = null;
-      }
-    };
-    // toMainText solo depende de exchangeRate y currency, que ya están en las dependencias
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, hidden, totalValueUSD, exchangeRate, currency]);
-
-  const hasData = Boolean(data && data.length > 0);
-
   return (
-    <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6 h-full flex flex-col">
-      {/* Título y reparto acciones/cripto en una cabecera normal: antes el resumen flotaba en
-          posición absoluta sobre el gráfico y tapaba las etiquetas de las porciones */}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <h3 className="text-white text-lg font-semibold">Stock</h3>
-        {hasData && (
-          <ul aria-label="Acciones frente a cripto" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-            {summaryItems.map((item) => {
-              const percentage = totalValueUSD > 0 ? (item.value / totalValueUSD) * 100 : 0;
-
+    <section aria-label="Reparto por valor actual" className="flex h-full flex-col justify-between gap-3">
+      <div className="flex flex-1 items-center justify-center gap-4 @min-[1080px]:gap-5">
+        <div className="relative size-36 shrink-0 @min-[840px]:size-28 @min-[1080px]:size-37.5">
+          <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden="true">
+            {arcs.map((arc) => {
+              const visible = slices.length > 1 ? Math.max(0.4, arc.length - GAP) : arc.length;
               return (
-                <li key={item.key} className="flex items-center gap-2 whitespace-nowrap">
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
-                  <span className="text-zinc-400">{item.label}</span>
-                  <span className="font-semibold tabular-nums text-zinc-100">
-                    <Amount>{toMainText(item.value)}</Amount> · {formatPercent(percentage, 1)}
-                  </span>
-                </li>
+                <circle
+                  key={arc.name}
+                  cx="50"
+                  cy="50"
+                  r={RADIUS}
+                  fill="none"
+                  stroke={arc.color}
+                  strokeWidth="15"
+                  strokeDasharray={`${visible} ${CIRCUMFERENCE - visible}`}
+                  strokeDashoffset={-arc.start}
+                  className="transition-opacity"
+                  opacity={active && active.name !== arc.name ? 0.3 : 1}
+                  {...highlight(arc.name)}
+                />
               );
             })}
-          </ul>
-        )}
+          </svg>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center leading-tight tabular-nums">
+            {active ? (
+              <>
+                <span className="text-xs font-semibold text-white">{active.name}</span>
+                <span className="text-xs text-zinc-300">{formatPercent(percentOf(active.value), 1)}</span>
+                <Amount className="text-[10px] text-zinc-400">
+                  {formatCurrency(fromUsd(active.value, exchangeRate), currency, { decimals: 0 })}
+                </Amount>
+              </>
+            ) : (
+              <>
+                <span className="text-2xl font-bold text-white">{data.length}</span>
+                <span className="text-[11px] text-zinc-400">{data.length === 1 ? 'posición' : 'posiciones'}</span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <ul className={`text-xs ${legend.length > 6 ? '@min-[1340px]:columns-2 @min-[1340px]:gap-x-4.5' : ''}`}>
+          {legend.map((slice) => (
+            <li
+              key={slice.name}
+              className={`flex break-inside-avoid items-center gap-2 whitespace-nowrap ${legend.length > 6 ? 'py-px @min-[1340px]:py-1' : 'py-1'}`}
+              {...highlight(slice.name)}
+            >
+              <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: slice.color }} />
+              <span className="text-zinc-400">{slice.name}</span>
+              <strong className="ml-auto pl-2 font-semibold tabular-nums text-white">{formatPercent(percentOf(slice.value), 1)}</strong>
+            </li>
+          ))}
+        </ul>
       </div>
-      {hasData ? (
-        // El gráfico llena el resto de la tarjeta (con un mínimo en móvil, donde la tarjeta no tiene alto fijo)
-        <div className="relative mt-2 min-h-80 flex-1 lg:min-h-72">
-          <div ref={chartRef} className="absolute inset-0" />
+
+      <div>
+        <div className="flex h-1.5 gap-0.5" aria-hidden="true">
+          {types
+            .filter((type) => type.value > 0)
+            .map((type) => (
+              <span
+                key={type.key}
+                className="min-w-2 basis-0 rounded-full"
+                style={{ backgroundColor: type.color, flexGrow: type.value / total }}
+              />
+            ))}
         </div>
-      ) : (
-        <div className="flex-1 flex items-center justify-center">
-          <p className="text-zinc-500 text-center">Gráfico sin datos</p>
-        </div>
-      )}
-    </div>
+        <ul aria-label="Acciones frente a cripto" className="mt-1.5 flex justify-between gap-4 text-xs tabular-nums text-zinc-500">
+          {types.map((type) => (
+            <li key={type.key} className="whitespace-nowrap">
+              {type.label} <strong className="font-semibold text-white">{formatPercent(percentOf(type.value), 1)}</strong>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
   );
 }

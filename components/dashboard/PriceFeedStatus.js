@@ -35,7 +35,7 @@ function formatAge(iso, now) {
  * varias ejecuciones seguidas fallando, en su lugar avisa en rojo de que los precios salen del
  * sistema de respaldo, con el motivo y desde cuándo.
  *
- * Consulta /api/system/status al montar, cada minuto y tras pulsar «Actualizar» (`refreshVersion`).
+ * Consulta /api/system/status al montar, cada minuto (con la pestaña a la vista) y tras pulsar «Actualizar» (`refreshVersion`).
  * Ocupa siempre una línea de alto fijo y se recorta: aparecer, cambiar o desaparecer no mueve nada.
  */
 export default function PriceFeedStatus({ refreshVersion = 0, className = "" }) {
@@ -63,7 +63,10 @@ export default function PriceFeedStatus({ refreshVersion = 0, className = "" }) 
     };
 
     load();
-    const intervalId = setInterval(load, POLL_INTERVAL_MS);
+    // Con la pestaña en segundo plano no se consulta
+    const intervalId = setInterval(() => {
+      if (!document.hidden) load();
+    }, POLL_INTERVAL_MS);
 
     return () => {
       cancelled = true;

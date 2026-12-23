@@ -34,9 +34,6 @@ export default function DashboardPage() {
       }
 
       try {
-        setLoading(true);
-        setError(null);
-
         // Mismo rango y muestreo que pide el gráfico de progresión para su rango por defecto
         const progressionRequest = buildProgressionRequest(DEFAULT_PROGRESSION_RANGE);
         const params = new URLSearchParams(progressionRequest.params);
@@ -52,6 +49,7 @@ export default function DashboardPage() {
 
         const data = await response.json();
         setDashboardData(data);
+        setError(null);
         setCachedData(DASHBOARD_CACHE_KEY, data);
         // La serie queda también bajo la clave del gráfico: al montarse la reutiliza en lugar
         // de repetir la petición (antes cada carga del dashboard llamaba dos veces a la API).
@@ -96,7 +94,10 @@ export default function DashboardPage() {
           </div>
           <button
             type="button"
-            onClick={() => fetchDashboardData({ skipCache: true })}
+            onClick={() => {
+              setLoading(true);
+              fetchDashboardData({ skipCache: true });
+            }}
             className="btn-secondary"
           >
             Reintentar

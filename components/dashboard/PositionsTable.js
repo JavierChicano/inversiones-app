@@ -111,6 +111,10 @@ export default function PositionsTable({ data, eurUsd }) {
   const totalGainLoss = sortedData.reduce((sum, p) => sum + p.gainLoss, 0);
   const totalGainLossPercent = totalInvested > 0 ? (totalGainLoss / totalInvested) * 100 : 0;
   const totalCurrentValue = sortedData.reduce((sum, p) => sum + p.currentValue, 0);
+  // Media simple de la columna "Desde": cada posición cuenta igual, sea cual sea su tamaño
+  const averageHoldingDays = Math.round(
+    sortedData.reduce((sum, p) => sum + (p.avgHoldingDays || 0), 0) / sortedData.length
+  );
 
   return (
     <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6">
@@ -199,7 +203,12 @@ export default function PositionsTable({ data, eurUsd }) {
           );
         })}
         <li className="flex items-start justify-between gap-3 border-t border-zinc-700 pt-3">
-          <span className="text-lg font-bold text-white">Total</span>
+          <div>
+            <div className="text-lg font-bold text-white">Total</div>
+            <div className="mt-0.5 text-xs tabular-nums text-zinc-500">
+              Desde · promedio {formatHoldingTime(averageHoldingDays)}
+            </div>
+          </div>
           <div className="text-right tabular-nums">
             <div className="text-lg font-bold text-white">
               <Amount>{money(totalCurrentValue)}</Amount>
@@ -213,18 +222,18 @@ export default function PositionsTable({ data, eurUsd }) {
       </ul>
 
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full">
+        {/* Por debajo de 1280 px, columnas más juntas para que quepa sin deslizar */}
+        <table className="w-full max-xl:[&_:is(td,th):not(:first-child)]:px-1.5">
           <thead>
             <tr className={HEAD_ROW}>
-              <th className={TH_TEXT}>Ticker</th>
-              <th className={TH_TEXT}>Tipo</th>
-              <th className={TH_NUM}>Tiempo de posesión</th>
+              <th className={TH_TEXT}>Activo</th>
               <th className={TH_NUM}>Cantidad</th>
               <th className={TH_NUM}>Precio medio</th>
               <th className={TH_NUM}>Precio actual</th>
-              <th className={TH_NUM}>Valor actual</th>
-              <th className={TH_NUM}>Ganancia/pérdida</th>
+              <th className={TH_NUM}>Valor</th>
+              <th className={TH_NUM}>Resultado</th>
               <th className={TH_NUM}>%</th>
+              <th className={TH_NUM}>Desde</th>
             </tr>
           </thead>
           <tbody>
@@ -254,13 +263,13 @@ export default function PositionsTable({ data, eurUsd }) {
                         <div className={`w-2 h-2 rounded-full ${getAssetColor(position)}`}></div>
                         <span className="text-white font-semibold">{position.ticker}</span>
                         <TradingViewLink position={position} />
+                        <AssetTypeBadge type={position.type} />
                       </div>
-                    </td>
-                    <td className={`${TD_TEXT} py-4`}>
-                      <AssetTypeBadge type={position.type} />
-                    </td>
-                    <td className={`${TD_NUM} py-4 text-zinc-300`}>
-                      {formatHoldingTime(position.avgHoldingDays || 0)}
+                      {position.name && position.name !== position.ticker && (
+                        <div className="mt-0.5 max-w-52 truncate pl-4 text-xs text-zinc-500" title={position.name}>
+                          {position.name}
+                        </div>
+                      )}
                     </td>
                     <td className={`${TD_NUM} py-4 text-zinc-300`}>
                       <Amount>
@@ -301,18 +310,17 @@ export default function PositionsTable({ data, eurUsd }) {
                         <td className={`${TD_NUM} py-4`}>{percentPill(position.gainLossPercent)}</td>
                       </>
                     )}
+                    <td className={`${TD_NUM} py-4 text-zinc-400`}>
+                      {formatHoldingTime(position.avgHoldingDays || 0)}
+                    </td>
                   </tr>
 
                   {isExpanded && openLots.length > 0 &&
                     openLots.map((lot, lotIndex) => (
                       <tr key={`${position.ticker}-lot-${lotIndex}`} className="bg-zinc-900/40">
                         <td className={`${TD_TEXT} py-2 pl-12`}>
-                          <div className="text-zinc-300 text-sm font-medium">{position.ticker}</div>
+                          <div className="text-zinc-300 text-sm font-medium">Compra</div>
                           <div className="text-xs text-zinc-500">{formatDate(lot.date)}</div>
-                        </td>
-                        <td className={`${TD_TEXT} py-2 text-zinc-400 text-sm`}>Compra</td>
-                        <td className={`${TD_NUM} py-2 text-zinc-300 text-sm`}>
-                          {formatHoldingTime(lot.holdingDays || 0)}
                         </td>
                         <td className={`${TD_NUM} py-2 text-zinc-300 text-sm`}>
                           <Amount>
@@ -343,6 +351,9 @@ export default function PositionsTable({ data, eurUsd }) {
                             <td className={`${TD_NUM} py-2 text-sm`}>{percentPill(lot.gainLossPercent)}</td>
                           </>
                         )}
+                        <td className={`${TD_NUM} py-2 text-zinc-400 text-sm`}>
+                          {formatHoldingTime(lot.holdingDays || 0)}
+                        </td>
                       </tr>
                     ))}
                 </Fragment>
@@ -352,7 +363,7 @@ export default function PositionsTable({ data, eurUsd }) {
           <tfoot>
             <tr className="border-t-2 border-zinc-700 text-lg">
               <td className={`${TD_TEXT} py-4 text-white font-bold`}>Total</td>
-              <td colSpan="5"></td>
+              <td colSpan="3"></td>
               <td className={`${TD_NUM} py-4 text-white font-bold`}>
                 <Amount>{money(totalCurrentValue)}</Amount>
               </td>
@@ -364,6 +375,10 @@ export default function PositionsTable({ data, eurUsd }) {
                 <Amount>{signedMoney(totalGainLoss)}</Amount>
               </td>
               <td className={`${TD_NUM} py-4`}>{percentPill(totalGainLossPercent)}</td>
+              <td className={`${TD_NUM} py-4 text-base text-zinc-300`}>
+                {formatHoldingTime(averageHoldingDays)}
+                <div className="text-[11px] text-zinc-500">promedio</div>
+              </td>
             </tr>
           </tfoot>
         </table>
