@@ -1,9 +1,5 @@
 'use client';
 
-import Amount from '../Amount';
-import { formatUsd } from '@/lib/utils/formatters';
-import { transactionTotals } from '@/lib/utils/transactionTotals';
-
 export const NO_FILTERS = { type: 'all', assetType: 'all', ticker: '', from: '', to: '' };
 
 const OPERATIONS = [
@@ -16,16 +12,22 @@ const FIELD =
   'h-9 w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 text-sm text-white scheme-dark placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-blue-500';
 
 /**
- * Filtros de Transacciones, siempre a la vista, con el resumen de lo filtrado a la derecha.
+ * Filtros de Transacciones, siempre a la vista, con cuántas operaciones lo pasan a la derecha.
  * «Limpiar» guarda su sitio aunque no haya filtros: al aparecer no mueve el resto.
  *
+ * «Periodo» rellena Desde y Hasta con un año entero; si se tocan a mano, marca «Otras fechas».
+ *
  * @param {{ filters: typeof NO_FILTERS, onChange: (filters: typeof NO_FILTERS) => void,
- *   transactions: Array<object> }} props - `transactions`: las que pasan el filtro
+ *   transactions: Array<object>, years: Array<number> }} props - `transactions`: las que pasan el
+ *   filtro; `years`: años con operaciones, del más reciente al más antiguo
  */
-export default function TransactionFilters({ filters, onChange, transactions }) {
+export default function TransactionFilters({ filters, onChange, transactions, years }) {
   const set = (name) => (event) => onChange({ ...filters, [name]: event.target.value });
+  const { from, to } = filters;
+  const year = !from && !to ? 'all' : (years.find((item) => from === `${item}-01-01` && to === `${item}-12-31`) ?? 'custom');
+  const setYear = ({ target: { value } }) =>
+    onChange({ ...filters, from: value === 'all' ? '' : `${value}-01-01`, to: value === 'all' ? '' : `${value}-12-31` });
   const active = Object.keys(NO_FILTERS).some((name) => filters[name] !== NO_FILTERS[name]);
-  const { bought, sold } = transactionTotals(transactions);
 
   return (
     <section aria-label="Filtros" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -66,6 +68,14 @@ export default function TransactionFilters({ filters, onChange, transactions }) 
           className={`${FIELD} md:w-24`}
         />
 
+        <select aria-label="Periodo" value={year} onChange={setYear} className={`${FIELD} max-md:col-span-2 md:w-36`}>
+          <option value="all">Todos los años</option>
+          {years.map((item) => (
+            <option key={item} value={item}>{item}</option>
+          ))}
+          {year === 'custom' && <option value="custom" disabled>Otras fechas</option>}
+        </select>
+
         <label className="flex items-center gap-2 text-sm text-zinc-400">
           <span className="w-10 shrink-0 md:w-auto">Desde</span>
           <input type="date" value={filters.from} onChange={set('from')} className={`${FIELD} min-w-0 max-md:px-1.5 md:w-36`} />
@@ -76,7 +86,7 @@ export default function TransactionFilters({ filters, onChange, transactions }) 
         </label>
       </div>
 
-      <div className="flex flex-1 items-center justify-between gap-4">
+      <div className="flex items-center gap-4 max-md:w-full max-md:justify-between">
         <button
           type="button"
           onClick={() => onChange(NO_FILTERS)}
@@ -84,18 +94,8 @@ export default function TransactionFilters({ filters, onChange, transactions }) 
         >
           Limpiar
         </button>
-        <p role="status" className="text-sm tabular-nums text-zinc-400 md:text-right">
-          <span className="whitespace-nowrap">
-            {transactions.length} {transactions.length === 1 ? 'operación' : 'operaciones'}
-          </span>{' '}
-          ·{' '}
-          <span className="whitespace-nowrap">
-            comprado <Amount className="font-semibold text-green-500">{formatUsd(bought)}</Amount>
-          </span>{' '}
-          ·{' '}
-          <span className="whitespace-nowrap">
-            vendido <Amount className="font-semibold text-red-500">{formatUsd(sold)}</Amount>
-          </span>
+        <p role="status" className="whitespace-nowrap text-sm tabular-nums text-zinc-400">
+          {transactions.length} {transactions.length === 1 ? 'operación' : 'operaciones'}
         </p>
       </div>
     </section>

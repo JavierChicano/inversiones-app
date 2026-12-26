@@ -211,7 +211,7 @@ export default function ProfilePage() {
 
         <Section
           title="Resumen general"
-          description="Lo que ya has materializado con ventas y cierres apalancados, y lo que tienes latente en posiciones abiertas (contado y CFD)."
+          description="Lo que has ganado de verdad sobre el dinero que has puesto. Reinvertir lo ganado no cuenta como dinero nuevo."
         >
           <ProfileSummary stats={stats?.stats} leverage={stats?.leverage} loading={statsLoading} error={statsError} />
         </Section>

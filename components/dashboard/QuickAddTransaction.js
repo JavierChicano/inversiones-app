@@ -6,6 +6,7 @@ import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
 import { readApiError, todayInputValue } from '@/lib/hooks/formHelpers';
 import FormError from './FormError';
 import HeaderAction from './HeaderAction';
+import { useSaleStaking } from './SaleStakingFields';
 
 function initialForm() {
   return {
@@ -25,6 +26,12 @@ export default function QuickAddTransaction({ onTransactionAdded }) {
   const [loading, setLoading] = useState(false);
   const [submitError, setSubmitError] = useState(null);
   const backdropProps = useBackdropClose(() => setIsOpen(false));
+  const saleStaking = useSaleStaking({
+    ticker: formData.ticker,
+    quantity: parseFloat(formData.quantity) || 0,
+    date: formData.date,
+    enabled: isOpen && formData.type === 'SELL' && formData.assetType === 'CRYPTO',
+  });
 
   const openModal = () => {
     // La fecha por defecto es la del día en que se abre el formulario, no la de carga de la página
@@ -51,6 +58,7 @@ export default function QuickAddTransaction({ onTransactionAdded }) {
           quantity: parseFloat(formData.quantity),
           pricePerUnit: parseFloat(formData.pricePerUnit),
           fees: parseFloat(formData.fees) || 0,
+          staking: saleStaking.payload,
         }),
       });
 
@@ -225,6 +233,8 @@ export default function QuickAddTransaction({ onTransactionAdded }) {
                   />
                 </div>
               </div>
+
+              {saleStaking.fields}
 
               <FormError message={submitError} />
 

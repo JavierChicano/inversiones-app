@@ -2,18 +2,25 @@ import { NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/request';
 import { findAllWatchlistByUser, createWatchlistItem } from '@/lib/repository/watchlist.repository';
 import { findAssetByTicker, findAssetsByTickers, upsertAsset } from '@/lib/repository/asset.repository';
+import { findAllUserTransactions } from '@/lib/repository/transaction.repository';
+import { openPurchases } from '@/lib/utils/portfolio';
 import { jsonError, readJsonBody, validationError } from '@/lib/api/http';
 import { validateNewWatchlistItem } from '@/lib/validation/watchlist';
 
 /**
- * GET /api/watchlist — activos en seguimiento enriquecidos con precio actual y con sus precios de compra y venta
+ * GET /api/watchlist — activos en seguimiento con su precio actual, sus precios de compra y venta y
+ * las compras que siguen en cartera
  */
 export async function GET(request) {
   try {
     const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
-    const userWatchlist = await findAllWatchlistByUser(auth.userId);
+    const [userWatchlist, transactions] = await Promise.all([
+      findAllWatchlistByUser(auth.userId),
+      findAllUserTransactions(auth.userId),
+    ]);
+    const purchases = openPurchases(transactions);
     const assetRows = await findAssetsByTickers(userWatchlist.map((item) => item.assetTicker));
     const assetMap = new Map(assetRows.map((asset) => [asset.ticker, asset]));
 
@@ -26,6 +33,7 @@ export async function GET(request) {
         name: asset?.name || item.assetTicker,
         type: asset?.type || 'STOCK',
         lastUpdated: asset?.lastUpdated ?? null,
+        purchases: purchases.get(item.assetTicker) ?? [],
       };
     });
 

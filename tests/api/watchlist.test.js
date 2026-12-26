@@ -64,6 +64,23 @@ describe('GET /api/watchlist', () => {
     expect(json.watchlist.find((i) => i.assetTicker === 'MSFT')).toMatchObject({ currentPrice: 300, buyPrice: null, sellPrice: null });
   });
 
+  test('trae las compras propias que siguen en cartera, sin las recompensas', async () => {
+    const { user, authHeaders } = await createTestUser();
+    const other = await createTestUser();
+    await seedAssets([{ ticker: 'SOL', type: 'CRYPTO', currentPrice: 90 }]);
+    const add = (userId, type, quantity, price, day) =>
+      query('INSERT INTO transactions (user_id, asset_ticker, type, quantity, price_per_unit, fees, date) VALUES (?, ?, ?, ?, ?, 0, ?)', [userId, 'SOL', type, quantity, price, Date.UTC(2026, 0, day) / 1000]);
+    await add(user.id, 'BUY', 2, 70, 1);
+    await add(user.id, 'BUY', 3, 100, 2);
+    await add(user.id, 'BUY', 1, 0, 3);
+    await add(user.id, 'SELL', 4, 120, 4); // se van la recompensa, la de 70 y una de las de 100
+    await add(other.user.id, 'BUY', 1, 55, 1);
+    await call(addToWatchlist, '/api/watchlist', { method: 'POST', headers: authHeaders, body: { assetTicker: 'SOL' } });
+
+    const { json } = await call(listWatchlist, '/api/watchlist', { headers: authHeaders });
+    expect(json.watchlist[0].purchases).toMatchObject([{ price: 100, quantity: 2 }]);
+  });
+
   test('un objetivo guardado antes de tener dos precios es el de venta', async () => {
     const { user, authHeaders } = await createTestUser();
     await seedAssets([{ ticker: 'AAPL', currentPrice: 90 }]);

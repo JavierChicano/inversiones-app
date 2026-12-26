@@ -3,9 +3,8 @@ import { requireUser } from '@/lib/auth/request';
 import {
   findTransactionById,
   findTransactionsByUser,
-  updateTransaction,
-  deleteTransaction,
 } from '@/lib/repository/transaction.repository';
+import { StakingError, deleteTransactionWithStaking, updateTransactionWithStaking } from '@/lib/repository/staking.repository';
 import { checkSellCoverage } from '@/lib/utils/portfolio';
 import { formatCoverageQuantity } from '@/lib/utils/transactionRules';
 import { jsonError, parsePositiveInt, readJsonBody, validationError } from '@/lib/api/http';
@@ -48,7 +47,11 @@ export async function PUT(request, { params }) {
     const result = await loadOwnedTransaction(request, params);
     if (result.error) return result.error;
 
-    const validation = validateTransactionUpdate((await readJsonBody(request)) || {});
+    const body = (await readJsonBody(request)) || {};
+    // Una recompensa de staking es una compra a coste 0: su precio no se toca, el resto sí
+    if (result.transaction.pricePerUnit === 0 && Number(body.pricePerUnit) === 0) delete body.pricePerUnit;
+
+    const validation = validateTransactionUpdate(body);
     if (!validation.ok) return validationError(validation);
 
     // El cambio (cantidad, fecha, tipo...) no puede dejar ventas de ese activo sin cubrir
@@ -64,10 +67,11 @@ export async function PUT(request, { params }) {
       );
     }
 
-    await updateTransaction(transaction.id, validation.data);
+    await updateTransactionWithStaking(transaction, validation.data);
 
     return NextResponse.json({ message: 'Transacción actualizada exitosamente' });
   } catch (error) {
+    if (error instanceof StakingError) return jsonError(error.message, error.status);
     console.error('Error updating transaction:', error);
     return jsonError('Error al actualizar transacción', 500);
   }
@@ -94,10 +98,11 @@ export async function DELETE(request, { params }) {
       }
     }
 
-    await deleteTransaction(transaction.id);
+    await deleteTransactionWithStaking(transaction);
 
     return NextResponse.json({ message: 'Transacción eliminada exitosamente' });
   } catch (error) {
+    if (error instanceof StakingError) return jsonError(error.message, error.status);
     console.error('Error deleting transaction:', error);
     return jsonError('Error al eliminar transacción', 500);
   }

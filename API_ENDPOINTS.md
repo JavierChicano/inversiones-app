@@ -16,7 +16,7 @@ Todas las rutas (salvo auth, cron y `/api/markets/holidays`) exigen `Authorizati
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| `GET` | `/api/dashboard/stats` | Estadísticas, distribución por activo (con lotes abiertos; `hasPrice: false` si el activo aún no tiene precio, en cuyo caso se valora a coste), progresión de snapshots (cada punto con `realizedGain`, el P&L realizado acumulado hasta su fecha) y transacciones del rango. Incluye `leverage` con el resumen de la operativa apalancada en USD y EUR. Query: `startDate`, `endDate`, `maxSnapshots` (puntos de la progresión, equidistantes en el tiempo y con los extremos; sin él, todos), `onlyProgression=1`. |
+| `GET` | `/api/dashboard/stats` | Estadísticas, distribución por activo (con lotes abiertos; `hasPrice: false` si el activo aún no tiene precio, en cuyo caso se valora a coste), progresión de snapshots (cada punto con `realizedGain`, el P&L realizado acumulado hasta su fecha) y transacciones del rango. Incluye `leverage` con el resumen de la operativa apalancada en USD y EUR, y `stats.real`: beneficio y ROI sobre los euros puestos de verdad (`profit`, `currency`, `contributed`, `capital`, `current`, `roi` y `annualRoi`, la rentabilidad anual según el tiempo que lleva puesto cada euro). Query: `startDate`, `endDate`, `maxSnapshots` (puntos de la progresión, equidistantes en el tiempo y con los extremos; sin él, todos), `onlyProgression=1`. |
 | `GET` | `/api/analytics/closed-positions` | Análisis de ventas por ticker (EUR), progresión de ganancias y métricas globales. Los cierres apalancados se funden en la fila de su ticker (garantía como invertido y P&L neto como resultado; cada operación lleva `leveraged: true` y la fila `leveragedTrades`) y las métricas desglosan `metrics.spot` y `metrics.leverage`. |
 | `GET` | `/api/profile/contributions` | Disciplina de aportación mensual (desde cambios de divisa; si no hay, desde transacciones). |
 | `PATCH` | `/api/profile/preferences` | Body `{ navbarMarkets }`: ids de los mercados que el usuario ve en la barra de navegación (`[]` = ninguno) o `null` para todos. Un id desconocido devuelve `400`. Devuelve `{ user }` con el mismo formato que el login. |
@@ -31,8 +31,8 @@ Todas las rutas (salvo auth, cron y `/api/markets/holidays`) exigen `Authorizati
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| `GET` | `/api/transactions` | Todas las transacciones del usuario (más recientes primero). Query opcional: `ticker`, `type`, `startDate`, `endDate`, `limit`, `offset`. Sin `limit` devuelve todas. Incluye `total`. |
-| `POST` | `/api/transactions` | Body `{ ticker, type: BUY\|SELL, assetType?: STOCK\|CRYPTO, quantity, pricePerUnit, fees?, date }`. Crea el asset si no existe (y lo reactiva si estaba inactivo). Una venta mayor que lo que hay en cartera en su fecha devuelve `400`. |
+| `GET` | `/api/transactions` | Todas las transacciones del usuario (más recientes primero). Query opcional: `ticker`, `type`, `startDate`, `endDate`, `limit`, `offset`. Sin `limit` devuelve todas. Incluye `total`. Cada venta lleva lo ganado o perdido con ella (`gainLoss`, en USD, y `roi`, en %). |
+| `POST` | `/api/transactions` | Body `{ ticker, type: BUY\|SELL, assetType?: STOCK\|CRYPTO, quantity, pricePerUnit, fees?, date }`. Crea el asset si no existe (y lo reactiva si estaba inactivo). Una venta mayor que lo que hay en cartera en su fecha devuelve `400`. En una venta, `staking: { withdraw: NONE\|ALL\|AMOUNT, amount?, reward?, brokerTotal? }` dice lo sacado del staking y la recompensa: la cantidad, o el total del bróker del que se resta lo ya apuntado. |
 | `GET` / `PUT` / `DELETE` | `/api/transactions/[id]` | Solo sobre transacciones propias (`404` en caso contrario). `PUT` acepta cualquier subconjunto de `type, quantity, pricePerUnit, fees, date`. `PUT` y `DELETE` devuelven `400` si el cambio dejaría ventas sin cubrir. |
 
 ## Assets
@@ -56,9 +56,9 @@ Todas las rutas (salvo auth, cron y `/api/markets/holidays`) exigen `Authorizati
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| `GET` | `/api/staking` | Resumen, posiciones activas (con proyección y movimientos), historial y criptos disponibles. |
-| `POST` | `/api/staking` | Body `{ assetTicker, amountStaked, manualApy, lockPeriodDays?, startDate }`. Si ya hay posición activa del ticker, se fusiona (`action: updated`). |
-| `POST` | `/api/staking/[id]` | Retirada. Body `{ amountToUnstake }`. Un cierre total reclama la recompensa como compra a coste 0. Todo en una transacción de BD. |
+| `GET` | `/api/staking` | Resumen, criptos en cartera (`staked`, `available`, `rewardsNoted`) y `stakings`: uno por etapa, con sus movimientos, recompensa y APY real. |
+| `POST` | `/api/staking` | Registra un movimiento según `type`. `STAKE` (por defecto): `{ assetTicker, amountStaked, manualApy, lockPeriodDays?, startDate, withdrawnDate? }`, se suma al staking abierto de la moneda. `UNSTAKE`: `{ assetTicker, date, amount, brokerTotal? }` o `all: true`; con `brokerTotal` apunta también la recompensa que falte. `REWARD`: `{ assetTicker, date }` y `amount`, `brokerTotal` (total acumulado del bróker, del que se resta lo ya apuntado) o `none: true`. |
+| `PUT` / `DELETE` | `/api/staking/[id]` | Corregir o borrar un movimiento. Una recompensa va unida a su compra a coste 0. |
 
 ## Apalancar (CFD / margen)
 
@@ -73,7 +73,7 @@ Todas las rutas (salvo auth, cron y `/api/markets/holidays`) exigen `Authorizati
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| `GET` | `/api/watchlist` | Activos en seguimiento con su precio actual (`currentPrice`) y sus precios de compra y de venta (`buyPrice`, `sellPrice`; `null` si no se han definido). |
+| `GET` | `/api/watchlist` | Activos en seguimiento con su precio actual (`currentPrice`) y sus precios de compra y de venta (`buyPrice`, `sellPrice`; `null` si no se han definido), más `purchases`: las compras que siguen en cartera (`{ price, quantity, date }`). |
 | `POST` | `/api/watchlist` | Body `{ assetTicker, buyPrice?, sellPrice?, notes?, assetType? }`. Los dos precios son opcionales e independientes; con los dos, el de compra debe ser menor (`400`). Crea el asset si no existe. |
 | `PATCH` / `DELETE` | `/api/watchlist/[id]` | Solo sobre items propios. `PATCH` acepta `buyPrice`, `sellPrice` y `notes` por separado; `null` borra el precio. |
 

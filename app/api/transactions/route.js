@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/request';
 import {
-  countTransactionsByUser,
   createTransaction,
+  findAllUserTransactions,
   findTransactionsByUser,
 } from '@/lib/repository/transaction.repository';
 import {
@@ -14,8 +14,10 @@ import {
 import { jsonError, readJsonBody, validationError } from '@/lib/api/http';
 import { validateNewTransaction, TRANSACTION_TYPES } from '@/lib/validation/transaction';
 import { normalizeTicker, toValidDate } from '@/lib/validation/common';
-import { checkSellCoverage } from '@/lib/utils/portfolio';
+import { buildPortfolio, checkSellCoverage } from '@/lib/utils/portfolio';
 import { formatCoverageQuantity } from '@/lib/utils/transactionRules';
+import { StakingError, createSaleWithStaking, resolveSaleReward } from '@/lib/repository/staking.repository';
+import { validateSaleStaking } from '@/lib/validation/staking';
 
 function parseNonNegativeInt(value, fallback) {
   const number = parseInt(value ?? '', 10);
@@ -23,7 +25,8 @@ function parseNonNegativeInt(value, fallback) {
 }
 
 /**
- * GET /api/transactions — transacciones del usuario (más recientes primero).
+ * GET /api/transactions — transacciones del usuario (más recientes primero). Las ventas llevan lo que
+ * se ganó o perdió con ellas (`gainLoss`, en USD, y `roi`).
  * Sin `limit` devuelve todas. Filtros: ticker, type, startDate, endDate, limit, offset.
  */
 export async function GET(request) {
@@ -42,10 +45,13 @@ export async function GET(request) {
       offset: parseNonNegativeInt(searchParams.get('offset'), 0),
     };
 
-    const [results, total] = await Promise.all([
+    const [results, all] = await Promise.all([
       findTransactionsByUser(auth.userId, filters),
-      countTransactionsByUser(auth.userId),
+      findAllUserTransactions(auth.userId),
     ]);
+
+    // Con todo el historial, aunque se filtre: el coste de una venta sale de las compras anteriores
+    const trades = new Map(buildPortfolio(all).realizedTrades.map((trade) => [trade.transactionId, trade]));
 
     const assetInfo = await findAssetsByTickers(results.map((tx) => tx.assetTicker));
     const assetMap = new Map(assetInfo.map((asset) => [asset.ticker, asset]));
@@ -53,11 +59,13 @@ export async function GET(request) {
     const transactions = results.map((tx) => ({
       ...tx,
       asset: assetMap.get(tx.assetTicker),
+      gainLoss: trades.get(tx.id)?.gainLoss ?? null,
+      roi: trades.get(tx.id)?.roi ?? null,
     }));
 
     return NextResponse.json({
       transactions,
-      total,
+      total: all.length,
       limit: filters.limit,
       offset: filters.offset,
     });
@@ -75,22 +83,30 @@ export async function POST(request) {
     const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
-    const validation = validateNewTransaction((await readJsonBody(request)) || {});
+    const body = (await readJsonBody(request)) || {};
+    const validation = validateNewTransaction(body);
     if (!validation.ok) return validationError(validation);
+
+    // Una venta de cripto puede traer lo que se ha sacado del staking para hacerla
+    const staking = validateSaleStaking(body.staking);
+    if (!staking.ok) return validationError(staking);
 
     const { ticker, type, assetType, quantity, pricePerUnit, fees, date } = validation.data;
 
     // Una venta no puede superar lo que hay en cartera de ese activo en su fecha
     if (type === 'SELL') {
+      staking.data.reward = await resolveSaleReward({ userId: auth.userId, ticker, date, staking: staking.data });
       const current = await findTransactionsByUser(auth.userId, { ticker });
       const simulated = [
         ...current,
+        // La recompensa que completa la venta entra en cartera antes que ella
+        { id: 0, assetTicker: ticker, type: 'BUY', quantity: staking.data.reward, pricePerUnit: 0, fees: 0, date },
         { id: Number.MAX_SAFE_INTEGER, assetTicker: ticker, type, quantity, pricePerUnit, fees, date },
       ];
       const coverage = checkSellCoverage(current, simulated);
 
       if (!coverage.ok) {
-        const available = Math.max(0, quantity - coverage.missingQuantity);
+        const available = Math.max(0, quantity - staking.data.reward - coverage.missingQuantity);
         return jsonError(
           `No puedes vender ${formatCoverageQuantity(quantity)} ${ticker}: en esa fecha solo tienes ${formatCoverageQuantity(available)}`,
           400
@@ -107,15 +123,9 @@ export async function POST(request) {
       await setAssetsActive([ticker], true);
     }
 
-    const created = await createTransaction({
-      userId: auth.userId,
-      assetTicker: ticker,
-      type,
-      quantity,
-      pricePerUnit,
-      fees,
-      date,
-    });
+    const values = { userId: auth.userId, assetTicker: ticker, type, quantity, pricePerUnit, fees, date };
+    const created =
+      type === 'SELL' ? await createSaleWithStaking({ sale: values, staking: staking.data }) : await createTransaction(values);
 
     return NextResponse.json(
       {
@@ -126,6 +136,7 @@ export async function POST(request) {
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof StakingError) return jsonError(error.message, error.status);
     console.error('Error creating transaction:', error);
     return jsonError('Error al crear transacción', 500);
   }

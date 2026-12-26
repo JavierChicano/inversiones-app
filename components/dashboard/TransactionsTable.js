@@ -5,13 +5,14 @@ import Amount from '../Amount';
 import { useState, useEffect } from 'react';
 import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
 import { readApiError, todayInputValue } from '@/lib/hooks/formHelpers';
-import { formatQuantity, formatSignedCurrency, formatUsd as formatCurrency } from '@/lib/utils/formatters';
+import { formatDate, formatQuantity, formatSignedCurrency, formatSignedPercent, formatUsd as formatCurrency } from '@/lib/utils/formatters';
 import AssetTypeBadge from './AssetTypeBadge';
 import DeleteConfirmModal from './DeleteConfirmModal';
+import { useSaleStaking } from './SaleStakingFields';
 import FormError from './FormError';
 import RowMenu from './RowMenu';
 import TablePagination from './TablePagination';
-import { amountWithFees, transactionTotals } from '@/lib/utils/transactionTotals';
+import { amountWithFees, isStakingReward } from '@/lib/utils/transactionTotals';
 import { BODY_ROW, CARD_ITEM, CARD_LIST, HEAD_ROW, TD_NUM, TD_TEXT, TH_NUM, TH_TEXT } from './tableStyles';
 
 const QUANTITY_EPSILON = 1e-8;
@@ -33,6 +34,41 @@ function remainingQuantity(transactions, ticker) {
 
   if (quantity < QUANTITY_EPSILON) return 0;
   return Number(quantity.toFixed(8));
+}
+
+const day = (value) => formatDate(value, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+function OperationBadge({ transaction }) {
+  const [label, tone] = isStakingReward(transaction)
+    ? ['Staking', 'bg-cyan-500/10 text-cyan-300']
+    : transaction.type === 'BUY'
+      ? ['Compra', 'bg-green-500/10 text-green-500']
+      : ['Venta', 'bg-red-500/10 text-red-500'];
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone}`}>{label}</span>;
+}
+
+/** Lo que se pagó o se cobró, con su comisión ya dentro */
+function Cost({ transaction }) {
+  if (isStakingReward(transaction)) return <div className="text-zinc-600">—</div>;
+  return (
+    <>
+      <Amount as="div" className="font-semibold text-white">{formatCurrency(amountWithFees(transaction))}</Amount>
+      {transaction.fees > 0 && <div className="mt-0.5 text-xs text-zinc-500">comisión {formatCurrency(transaction.fees)}</div>}
+    </>
+  );
+}
+
+/** Lo ganado o perdido con una venta; las compras no tienen resultado hasta que se venden */
+function Result({ transaction }) {
+  if (transaction.type !== 'SELL' || !Number.isFinite(transaction.gainLoss)) return null;
+  return (
+    <>
+      <Amount as="div" className={`font-semibold ${transaction.gainLoss >= 0 ? 'text-emerald-300' : 'text-red-400'}`}>
+        {formatSignedCurrency(transaction.gainLoss, 'USD')}
+      </Amount>
+      <div className="mt-0.5 text-xs text-zinc-500">{formatSignedPercent(transaction.roi)}</div>
+    </>
+  );
 }
 
 /**
@@ -57,43 +93,11 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
 
   if (!data || data.length === 0) {
     return (
-      <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6">
-        <h3 className="text-white text-lg font-semibold mb-4">Historial de Transacciones</h3>
-        <p className="text-zinc-400 text-center py-8">
-          No hay transacciones registradas
-        </p>
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-10 text-center text-sm text-zinc-400">
+        {allTransactions?.length > 0 ? 'Ninguna operación pasa estos filtros.' : 'Todavía no has registrado ninguna operación.'}
       </div>
     );
   }
-
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('es-ES', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  };
-
-  const getAssetColor = (type) => {
-    if (type === 'CRYPTO') return 'bg-yellow-600';
-    if (type === 'FIAT') return 'bg-green-500';
-    return 'bg-blue-500';
-  };
-
-  const getTransactionTypeStyle = (type) => {
-    if (type === 'BUY') {
-      return {
-        bgClass: 'bg-green-500/10',
-        textClass: 'text-green-500',
-        label: 'Compra'
-      };
-    }
-    return {
-      bgClass: 'bg-red-500/10',
-      textClass: 'text-red-500',
-      label: 'Venta'
-    };
-  };
 
   // Ordenar por fecha de más reciente a más antiguo
   const sortedData = [...data].sort((a, b) => 
@@ -104,9 +108,6 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
   const safeCurrentPage = Math.min(currentPage, totalPages);
   const startIndex = (safeCurrentPage - 1) * itemsPerPage;
   const visibleData = sortedData.slice(startIndex, startIndex + itemsPerPage);
-
-  // Calcular totales
-  const { bought: totalBuyAmount, sold: totalSellAmount } = transactionTotals(sortedData);
 
   /** Menú de acciones de una fila; lo comparten la tabla y las tarjetas de móvil */
   const renderRowMenu = (transaction) => (
@@ -135,139 +136,89 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
 
   return (
     <>
-      <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6">
-        <h3 className="mb-4 text-white text-lg font-semibold">Historial de Transacciones</h3>
-
-        {/* Móvil: una tarjeta por operación. La tabla de nueve columnas obligaba a deslizar a lo
-            ancho y solo dejaba ver la fecha, el ticker y el tipo. */}
-        <ul className={CARD_LIST}>
-          {visibleData.map((transaction, index) => {
-            const txType = getTransactionTypeStyle(transaction.type);
-
-            return (
-              <li key={transaction.id || index} className={CARD_ITEM}>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`h-2 w-2 shrink-0 rounded-full ${getAssetColor(transaction.asset?.type)}`} />
-                      <span className="font-semibold text-white">{transaction.assetTicker}</span>
-                      <AssetTypeBadge type={transaction.asset?.type} />
-                      <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold ${txType.bgClass} ${txType.textClass}`}>
-                        {txType.label}
-                      </span>
-                    </div>
-                    <div className="mt-1 text-xs tabular-nums text-zinc-400">
-                      {formatDate(transaction.date)} · <Amount>{formatQuantity(transaction.quantity)}</Amount> ×{' '}
-                      {formatCurrency(transaction.pricePerUnit)}
-                    </div>
-                    {transaction.fees ? (
-                      <div className="mt-0.5 text-xs tabular-nums text-zinc-500">Comisión {formatCurrency(transaction.fees)}</div>
-                    ) : null}
-                  </div>
-                  <div className="flex shrink-0 items-start gap-1">
-                    <div className={`pt-0.5 text-right font-semibold tabular-nums ${transaction.type === 'BUY' ? 'text-red-400' : 'text-green-400'}`}>
-                      <Amount>{formatSignedCurrency(transaction.type === 'BUY' ? -amountWithFees(transaction) : amountWithFees(transaction), 'USD')}</Amount>
-                    </div>
-                    {renderRowMenu(transaction)}
-                  </div>
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900/50">
+        <ul className={`${CARD_LIST} p-4`}>
+          {visibleData.map((transaction) => (
+            <li key={transaction.id} className={`${CARD_ITEM} flex items-start justify-between gap-2`}>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-white">{transaction.assetTicker}</span>
+                  <AssetTypeBadge type={transaction.asset?.type} />
+                  <OperationBadge transaction={transaction} />
                 </div>
-              </li>
-            );
-          })}
-          <li className="flex items-center justify-between gap-3 border-t border-zinc-700 pt-3">
-            <span className="font-bold text-white">Balance neto</span>
-            <span className={`text-lg font-bold tabular-nums ${(totalSellAmount - totalBuyAmount) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-              <Amount>{formatCurrency(totalSellAmount - totalBuyAmount)}</Amount>
-            </span>
-          </li>
+                <div className="mt-1.5 text-xs text-zinc-500">{day(transaction.date)}</div>
+                <div className="mt-0.5 text-xs tabular-nums text-zinc-400">
+                  <Amount>{formatQuantity(transaction.quantity)}</Amount>
+                  {!isStakingReward(transaction) && ` × ${formatCurrency(transaction.pricePerUnit)}`}
+                </div>
+              </div>
+              <div className="flex shrink-0 items-start gap-1">
+                <div className="pt-0.5 text-right text-sm tabular-nums">
+                  <Cost transaction={transaction} />
+                  <Result transaction={transaction} />
+                </div>
+                {renderRowMenu(transaction)}
+              </div>
+            </li>
+          ))}
         </ul>
 
         <div className="relative hidden overflow-x-auto md:block">
-          <table className="w-full">
+          <table className="w-full text-sm">
             <thead>
               <tr className={HEAD_ROW}>
-                <th className={TH_TEXT}>Fecha</th>
-                <th className={TH_TEXT}>Ticker</th>
-                <th className={TH_TEXT}>Tipo</th>
+                <th className={TH_TEXT}>Activo</th>
                 <th className={TH_TEXT}>Operación</th>
                 <th className={TH_NUM}>Cantidad</th>
-                <th className={TH_NUM}>Precio</th>
-                <th className={TH_NUM}>Comisiones</th>
                 <th className={TH_NUM}>Importe</th>
+                <th className={TH_NUM}>Resultado</th>
                 <th className={TH_NUM}><span className="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
-              {visibleData.map((transaction, index) => {
-                const txType = getTransactionTypeStyle(transaction.type);
-                const totalWithFees = amountWithFees(transaction);
-                return (
-                  <tr key={transaction.id || index} className={BODY_ROW}>
-                    <td className={`${TD_TEXT} py-4 text-zinc-300 text-sm whitespace-nowrap`}>
-                      {formatDate(transaction.date)}
-                    </td>
-                    <td className={`${TD_TEXT} py-4`}>
-                      <div className="flex items-center gap-2">
-                        <div className={`w-2 h-2 rounded-full ${getAssetColor(transaction.asset?.type)}`}></div>
-                        <span className="text-white font-semibold">{transaction.assetTicker}</span>
-                      </div>
-                    </td>
-                    <td className={`${TD_TEXT} py-4`}>
+              {visibleData.map((transaction) => (
+                <tr key={transaction.id} className={BODY_ROW}>
+                  <td className={`${TD_TEXT} py-3`}>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-white">{transaction.assetTicker}</span>
                       <AssetTypeBadge type={transaction.asset?.type} />
-                    </td>
-                    <td className={`${TD_TEXT} py-4`}>
-                      <span className={`inline-flex items-center px-3 py-1 rounded-md text-sm font-semibold ${txType.bgClass} ${txType.textClass}`}>
-                        {txType.label}
-                      </span>
-                    </td>
-                    <td className={`${TD_NUM} py-4 text-zinc-300`}>
-                      <Amount>{formatQuantity(transaction.quantity)}</Amount>
-                    </td>
-                    <td className={`${TD_NUM} py-4 text-zinc-300`}>
-                      {formatCurrency(transaction.pricePerUnit)}
-                    </td>
-                    <td className={`${TD_NUM} py-4 text-zinc-400 text-sm`}>
-                      {transaction.fees ? formatCurrency(transaction.fees) : '—'}
-                    </td>
-                    <td className={`${TD_NUM} py-4 font-semibold ${
-                      transaction.type === 'BUY' ? 'text-red-400' : 'text-green-400'
-                    }`}>
-                      <Amount>{formatSignedCurrency(transaction.type === 'BUY' ? -totalWithFees : totalWithFees, 'USD')}</Amount>
-                    </td>
-                    <td className={`${TD_NUM} py-4`}>
-                      <div className="inline-block">{renderRowMenu(transaction)}</div>
-                    </td>
-                  </tr>
-                );
-              })}
+                    </div>
+                    <div className="mt-0.5 max-w-64 truncate text-xs text-zinc-500">{transaction.asset?.name}</div>
+                  </td>
+                  <td className={`${TD_TEXT} py-3`}>
+                    <OperationBadge transaction={transaction} />
+                    <div className="mt-1 whitespace-nowrap text-xs text-zinc-500">{day(transaction.date)}</div>
+                  </td>
+                  <td className={`${TD_NUM} py-3 align-top text-zinc-200`}>
+                    <Amount as="div">{formatQuantity(transaction.quantity)}</Amount>
+                    {!isStakingReward(transaction) && (
+                      <div className="mt-0.5 text-xs text-zinc-500">a {formatCurrency(transaction.pricePerUnit)}</div>
+                    )}
+                  </td>
+                  <td className={`${TD_NUM} py-3 align-top`}><Cost transaction={transaction} /></td>
+                  <td className={`${TD_NUM} py-3 align-top`}><Result transaction={transaction} /></td>
+                  <td className={`${TD_NUM} py-3`}>
+                    <div className="inline-block">{renderRowMenu(transaction)}</div>
+                  </td>
+                </tr>
+              ))}
             </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-zinc-700">
-                <td colSpan="7" className={`${TD_NUM} py-4 text-white font-bold`}>
-                  Balance neto
-                </td>
-                <td className={`${TD_NUM} py-4 font-bold text-lg ${
-                  (totalSellAmount - totalBuyAmount) >= 0
-                    ? 'text-green-500'
-                    : 'text-red-500'
-                }`}>
-                  <Amount>{formatCurrency(totalSellAmount - totalBuyAmount)}</Amount>
-                </td>
-                <td></td>
-              </tr>
-            </tfoot>
           </table>
         </div>
 
-        <TablePagination
-          page={safeCurrentPage}
-          totalPages={totalPages}
-          start={startIndex}
-          pageSize={itemsPerPage}
-          total={sortedData.length}
-          noun="transacciones"
-          onChange={setCurrentPage}
-        />
+        {totalPages > 1 && (
+          <div className="px-4 pb-4 [&>div]:mt-0 [&>div]:border-t-0">
+            <TablePagination
+              page={safeCurrentPage}
+              totalPages={totalPages}
+              start={startIndex}
+              pageSize={itemsPerPage}
+              total={sortedData.length}
+              noun="transacciones"
+              onChange={setCurrentPage}
+            />
+          </div>
+        )}
       </div>
 
       {/* Modales: se montan solo mientras están abiertos y con `key`, así cada apertura
@@ -300,7 +251,7 @@ export default function TransactionsTable({ data, allTransactions, onTransaction
       {deleteConfirm && (
         <DeleteConfirmModal onClose={() => setDeleteConfirm(null)} onDelete={() => handleDelete(deleteConfirm.id)}>
           ¿Borrar la {deleteConfirm.type === 'BUY' ? 'compra' : 'venta'} de{' '}
-          <strong className="text-white">{deleteConfirm.assetTicker}</strong> del {formatDate(deleteConfirm.date)}?
+          <strong className="text-white">{deleteConfirm.assetTicker}</strong> del {day(deleteConfirm.date)}?
         </DeleteConfirmModal>
       )}
     </>
@@ -325,6 +276,12 @@ function SellModal({ transaction, availableQuantity, onClose, onSuccess }) {
   // que queda en cartera de ese ticker (parte puede haberse vendido ya).
   const maxSellQuantity = Math.min(Number(transaction.quantity) || 0, availableQuantity);
   const nothingToSell = maxSellQuantity <= 0;
+  const saleStaking = useSaleStaking({
+    ticker,
+    quantity: sellType === 'total' ? maxSellQuantity : parseFloat(quantity) || 0,
+    date,
+    enabled: transaction.asset?.type === 'CRYPTO',
+  });
 
   // Precio actual del asset al abrir el modal. Si el modal se cierra (o se abre para otro
   // activo) antes de que llegue la respuesta, esta se descarta.
@@ -390,6 +347,7 @@ function SellModal({ transaction, availableQuantity, onClose, onSuccess }) {
           pricePerUnit: parseFloat(pricePerUnit),
           fees: parseFloat(fees) || 0,
           date: date,
+          staking: saleStaking.payload,
         }),
       });
 
@@ -408,7 +366,7 @@ function SellModal({ transaction, availableQuantity, onClose, onSuccess }) {
 
   return (
     <div className="fixed inset-0 m-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" {...backdropProps}>
-      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 max-w-md w-full" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-xl font-bold text-white mb-4">Vender {ticker}</h3>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -502,6 +460,8 @@ function SellModal({ transaction, availableQuantity, onClose, onSuccess }) {
               className="w-full px-3 py-2 bg-zinc-800 border border-zinc-700 rounded-lg text-white"
             />
           </div>
+
+          {saleStaking.fields}
 
           <FormError message={submitError} />
 

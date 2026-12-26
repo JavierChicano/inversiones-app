@@ -1,6 +1,6 @@
 /**
  * Comportamientos añadidos al endurecer la app: revocación de sesiones, límites de intentos,
- * ventas cubiertas, staking coherente, cron robusto y reparto del cupo de Twelve Data.
+ * ventas cubiertas, cron robusto y reparto del cupo de Twelve Data.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { NextRequest } from 'next/server';
@@ -13,7 +13,6 @@ import { GET as verifyGet } from '@/app/api/auth/verify/route';
 import { POST as changePassword } from '@/app/api/auth/change-password/route';
 import { GET as listTransactions, POST as createTransaction } from '@/app/api/transactions/route';
 import { DELETE as deleteTransaction, PUT as updateTransaction } from '@/app/api/transactions/[id]/route';
-import { GET as getStaking, POST as createPosition } from '@/app/api/staking/route';
 import { POST as snapshot } from '@/app/api/cronjobs/snapshot/route';
 import { POST as refreshAssets } from '@/app/api/cronjobs/refresh-assets/route';
 import { POST as refreshUser } from '@/app/api/assets/refresh-user/route';
@@ -326,72 +325,6 @@ describe('transacciones: las ventas deben estar cubiertas', () => {
     expect(await query('SELECT id FROM transactions')).toHaveLength(0);
 
     expect((await post({})).status).toBe(201);
-  });
-});
-
-describe('staking coherente', () => {
-  const stakeBody = (overrides = {}) => ({ assetTicker: 'ETH', amountStaked: 10, manualApy: 7, lockPeriodDays: 0, startDate: '2026-06-01', ...overrides });
-
-  beforeEach(async () => {
-    await seedAssets([{ ticker: 'ETH', type: 'CRYPTO', currentPrice: 2000, name: 'Ethereum' }]);
-  });
-
-  test('no se puede stakear dos veces las mismas monedas', async () => {
-    const { user, authHeaders } = await createTestUser();
-    await buy(user.id, 'ETH', 10, 1);
-
-    expect((await call(createPosition, '/api/staking', { method: 'POST', headers: authHeaders, body: stakeBody({ amountStaked: 6 }) })).status).toBe(201);
-
-    const tooMuch = await call(createPosition, '/api/staking', { method: 'POST', headers: authHeaders, body: stakeBody({ amountStaked: 6 }) });
-    expect(tooMuch.status).toBe(400);
-    expect(tooMuch.json.error).toBe('No puedes stakear más de 4 ETH');
-
-    expect((await call(createPosition, '/api/staking', { method: 'POST', headers: authHeaders, body: stakeBody({ amountStaked: 4 }) })).status).toBe(201);
-
-    const none = await call(createPosition, '/api/staking', { method: 'POST', headers: authHeaders, body: stakeBody({ amountStaked: 1 }) });
-    expect(none.status).toBe(400);
-    expect(none.json.error).toMatch(/No tienes balance disponible/);
-
-    const [position] = await query('SELECT amount_staked FROM staking_positions');
-    expect(Number(position.amount_staked)).toBe(10);
-  });
-
-  test('un aporte con fecha anterior no hace que el principal vuelva a devengar', async () => {
-    const { user, authHeaders } = await createTestUser();
-    await buy(user.id, 'ETH', 200, 1);
-
-    await call(createPosition, '/api/staking', { method: 'POST', headers: authHeaders, body: stakeBody({ amountStaked: 100, startDate: '2026-06-01' }) });
-    const backdated = await call(createPosition, '/api/staking', { method: 'POST', headers: authHeaders, body: stakeBody({ amountStaked: 10, startDate: '2026-01-01' }) });
-    expect(backdated.status).toBe(201);
-
-    const [position] = await query('SELECT amount_staked, last_accrual_at, pending_reward_amount FROM staking_positions');
-    expect(Number(position.amount_staked)).toBe(110);
-    // El corte de devengo sigue en el 1 de junio (no retrocede a enero)
-    expect(Number(position.last_accrual_at)).toBe(Date.UTC(2026, 5, 1) / 1000);
-    // Solo el aporte nuevo devenga su tramo: 10 × 7 % × 151 días
-    expect(Number(position.pending_reward_amount)).toBeCloseTo((10 * 0.07 * 151) / 365, 6);
-  });
-
-  test('rechaza fechas de inicio futuras', async () => {
-    const { user, authHeaders } = await createTestUser();
-    await buy(user.id, 'ETH', 10, 1);
-
-    const future = await call(createPosition, '/api/staking', { method: 'POST', headers: authHeaders, body: stakeBody({ startDate: '2036-01-01' }) });
-    expect(future.status).toBe(400);
-    expect(future.json.error).toBe('La fecha de inicio no puede ser futura');
-    expect(await query('SELECT id FROM staking_positions')).toHaveLength(0);
-  });
-
-  test('GET devuelve la recompensa acumulada calculada en el servidor y lo disponible por cripto', async () => {
-    const { user, authHeaders } = await createTestUser();
-    await buy(user.id, 'ETH', 10, 1);
-    await call(createPosition, '/api/staking', { method: 'POST', headers: authHeaders, body: stakeBody({ amountStaked: 4, startDate: '2026-06-01' }) });
-
-    const { json } = await call(getStaking, '/api/staking', { headers: authHeaders });
-
-    const days = (Date.now() - Date.UTC(2026, 5, 1)) / (24 * 60 * 60 * 1000);
-    expect(json.positions[0].accruedReward).toBeCloseTo((4 * 0.07 * days) / 365, 4);
-    expect(json.summary.ownedByTicker[0]).toMatchObject({ ticker: 'ETH', quantity: 10, staked: 4, available: 6 });
   });
 });
 

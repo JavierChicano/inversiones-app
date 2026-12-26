@@ -104,16 +104,14 @@ export default function DivisasPage() {
     );
   }
 
-  const exchangeMetrics = currentRates
-    ? calculateCurrencyExchangeMetrics(exchanges, currentRates.eurToUsd)
-    : null;
+  const exchangeMetrics = calculateCurrencyExchangeMetrics(exchanges, currentRates?.eurToUsd);
 
   return (
     <div className="space-y-6">
       {/* Sin cabecera propia: el título lo da la pestaña y «Actualizar» (el de la cabecera del
           panel) recarga también los cambios */}
 
-      {summary && currentRates && exchangeMetrics && (
+      {summary && currentRates && (
         <CurrencySummary
           metrics={exchangeMetrics.summary}
           eurToUsd={currentRates.eurToUsd}
@@ -129,12 +127,14 @@ export default function DivisasPage() {
       )}
 
       {/* Tabla */}
-      <CurrencyExchangesTable
-        exchanges={exchanges}
-        exchangeMetrics={exchangeMetrics}
-        onDelete={setDeleting}
-        onEdit={handleEdit}
-      />
+      {!error && (
+        <CurrencyExchangesTable
+          exchanges={exchanges}
+          exchangeMetrics={exchangeMetrics}
+          onDelete={setDeleting}
+          onEdit={handleEdit}
+        />
+      )}
 
       <QuickAddCurrencyExchange onExchangeAdded={handleExchangesChanged} />
 

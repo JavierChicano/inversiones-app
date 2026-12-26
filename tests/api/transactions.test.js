@@ -62,6 +62,21 @@ describe('POST /api/transactions', () => {
 });
 
 describe('GET /api/transactions', () => {
+  test('cada venta lleva su resultado, también al filtrar; reinvertir lo ganado no lo cambia', async () => {
+    const { user, authHeaders } = await createTestUser();
+    await seedAssets([{ ticker: 'AAA', currentPrice: 1 }, { ticker: 'BBB', currentPrice: 1 }]);
+    const rows = [['AAA', 'BUY', 100], ['AAA', 'SELL', 150], ['BBB', 'BUY', 150], ['BBB', 'SELL', 100]];
+    for (const [i, [ticker, type, price]] of rows.entries()) {
+      await query('INSERT INTO transactions (user_id, asset_ticker, type, quantity, price_per_unit, fees, date) VALUES (?, ?, ?, 1, ?, 0, ?)', [user.id, ticker, type, price, Date.UTC(2026, 0, i + 1) / 1000]);
+    }
+    const { json } = await call(listTransactions, '/api/transactions', { headers: authHeaders });
+    expect(json.transactions.map((tx) => tx.gainLoss)).toEqual([-50, null, 50, null]);
+    const sells = await call(listTransactions, '/api/transactions?type=SELL', { headers: authHeaders });
+    expect(sells.json.transactions.map((tx) => tx.gainLoss)).toEqual([-50, 50]);
+    expect(sells.json.transactions[1].roi).toBe(50);
+    expect(sells.json.total).toBe(4);
+  });
+
   async function seedMany(userId, count) {
     await seedAssets([{ ticker: 'AAPL', currentPrice: 100, name: 'Apple' }]);
     await db.insert(transactions).values(

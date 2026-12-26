@@ -88,7 +88,7 @@ function getBucketInfo(date, groupBy) {
 
 export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
   const chartRef = useRef(null);
-  const [groupBy, setGroupBy] = useState('day');
+  const [groupBy, setGroupBy] = useState('month');
   const { hidden } = usePrivacy();
   // La serie llega en USD; se pinta en la moneda principal (Perfil). `exchangeRate` = USD por EUR.
   const { currency } = useMainCurrency();
@@ -128,6 +128,18 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
       bucket.trades.push(item);
     });
 
+    // Por meses o años salen también los que no tienen cierres: el eje respeta el tiempo
+    if ((groupBy === 'month' || groupBy === 'year') && bucketMap.size > 0) {
+      const times = [...bucketMap.values()].map((bucket) => bucket.sortTs);
+      const last = Math.max(...times);
+      const cursor = new Date(Math.min(...times));
+      while (cursor.getTime() < last) {
+        const bucketInfo = getBucketInfo(cursor, groupBy);
+        if (!bucketMap.has(bucketInfo.key)) bucketMap.set(bucketInfo.key, { ...bucketInfo, gainLoss: 0, trades: [] });
+        cursor.setMonth(cursor.getMonth() + (groupBy === 'month' ? 1 : 12));
+      }
+    }
+
     const buckets = [...bucketMap.values()].sort((a, b) => a.sortTs - b.sortTs);
     let cumulative = 0;
 
@@ -141,7 +153,8 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
       dates.push(bucket.label);
       cumulativeGains.push(cumulative * usdToMain);
       tradeGains.push({
-        value: bucket.gainLoss * usdToMain,
+        // Sin cierres no hay barra (con 0 quedaría una raya)
+        value: bucket.trades.length > 0 ? bucket.gainLoss * usdToMain : null,
         itemStyle: {
           color: bucket.gainLoss >= 0 ? 'rgba(34, 197, 94, 0.7)' : 'rgba(239, 68, 68, 0.7)',
           borderColor: bucket.gainLoss >= 0 ? 'rgba(34, 197, 94, 1)' : 'rgba(239, 68, 68, 1)',
@@ -187,6 +200,7 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
           const periodDetail = periodDetails[params[0].dataIndex];
 
           params.forEach((param) => {
+            if (param.value == null) return;
             // En modo privacidad no se enseñan importes (el tooltip no pasa por <Amount>)
             result += `${param.marker} ${param.seriesName}: ${hidden ? MASK : formatSignedCurrency(param.value, currency)}`;
             if (param.seriesIndex === 1 && periodDetail) {
@@ -220,12 +234,12 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
         left: 'center',
         textStyle: {
           color: '#e4e4e7',
-          fontSize: 13,
+          fontSize: 12,
           fontWeight: '500',
         },
-        itemWidth: 25,
-        itemHeight: 14,
-        itemGap: 20,
+        itemWidth: 14,
+        itemHeight: 10,
+        itemGap: 14,
       },
       grid: {
         left: '3%',
@@ -236,7 +250,6 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
       },
       xAxis: {
         type: 'category',
-        boundaryGap: false,
         data: dates,
         axisLine: {
           lineStyle: {
@@ -245,7 +258,7 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
         },
         axisLabel: {
           color: '#a1a1aa',
-          rotate: 45,
+          hideOverlap: true,
         },
       },
       yAxis: {
@@ -312,7 +325,7 @@ export default function RealizedGainsChart({ data, exchangeRate = 1.1 }) {
   }, [groupedData, groupBy, barSeriesName, hidden, currency]);
 
   return (
-      <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6 h-full">
+      <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6">
       <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <h3 className="text-white text-lg font-semibold">
           Ganancias Realizadas con el Tiempo

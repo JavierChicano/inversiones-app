@@ -1,42 +1,65 @@
 'use client';
 
+import { useId } from 'react';
 import Amount from '../Amount';
 import PositionBars from './PositionBars';
 import StockDistributionChart from './StockDistributionChart';
 import { DAY_MS } from './progressionRange';
 import { usePrivacy } from '@/context/PrivacyContext';
 import { useMainCurrency } from '@/lib/hooks/useMainCurrency';
-import { periodPerformance } from '@/lib/utils/periodPerformance';
+import { performanceSeries, periodPerformance } from '@/lib/utils/periodPerformance';
 import { formatCurrency, formatRate, formatSignedCurrency, formatSignedPercent } from '@/lib/utils/formatters';
 
 const SPARK_WIDTH = 150;
-const SPARK_HEIGHT = 60;
+const SPARK_HEIGHT = 60; // px: coincide con h-15
+const SPARK_MARGIN = 4;
 
 const toneOf = (value) => (value >= 0 ? 'text-green-500' : 'text-red-500');
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
-/** Línea mínima del valor de la cartera, sin ejes: solo la forma del periodo. Se estira a lo ancho */
+/**
+ * Rendimiento del periodo punto a punto, medido desde el 0 %: verde por encima, rojo por debajo.
+ * El último valor es la cifra que va al lado. Sin más ejes que el cero; se estira a lo ancho.
+ */
 function Sparkline({ values }) {
-  const min = Math.min(...values);
-  const span = Math.max(...values) - min || 1;
+  const id = useId();
+  const max = Math.max(0, ...values);
+  const span = max - Math.min(0, ...values) || 1;
+  const yOf = (value) => SPARK_MARGIN + ((max - value) / span) * (SPARK_HEIGHT - 2 * SPARK_MARGIN);
+  const zero = yOf(0);
   const points = values
-    .map((value, index) => {
-      const x = (index / (values.length - 1)) * SPARK_WIDTH;
-      const y = 3 + (1 - (value - min) / span) * (SPARK_HEIGHT - 12);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
+    .map((value, index) => `${((index / (values.length - 1)) * SPARK_WIDTH).toFixed(1)},${yOf(value).toFixed(1)}`)
     .join(' ');
 
+  // La misma curva dos veces, cada una recortada a su lado del cero
+  const sides = [
+    { key: 'up', y: 0, height: zero, color: '#22c55e' },
+    { key: 'down', y: zero, height: SPARK_HEIGHT - zero, color: '#ef4444' },
+  ];
+
   return (
-    <svg
-      viewBox={`0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}`}
-      preserveAspectRatio="none"
-      aria-hidden="true"
-      className="block h-15 w-0 min-w-0 flex-1 @min-[840px]:hidden @min-[1080px]:block"
-    >
-      <polygon points={`0,${SPARK_HEIGHT} ${points} ${SPARK_WIDTH},${SPARK_HEIGHT}`} fill="#338ced" opacity="0.1" />
-      <polyline points={points} fill="none" stroke="#338ced" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-    </svg>
+    <div aria-hidden="true" className="flex min-w-0 flex-1 gap-2 @min-[840px]:hidden @min-[1080px]:flex">
+      <div className="relative h-15 w-6 shrink-0">
+        <span
+          className="absolute right-0 -translate-y-1/2 whitespace-nowrap text-[11px] leading-none tabular-nums text-zinc-500"
+          style={{ top: `${zero}px` }}
+        >
+          0 %
+        </span>
+      </div>
+      <svg viewBox={`0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}`} preserveAspectRatio="none" className="block h-15 w-0 min-w-0 flex-1">
+        {sides.map(({ key, y, height, color }) => (
+          <g key={key} clipPath={`url(#${id}-${key})`}>
+            <clipPath id={`${id}-${key}`}>
+              <rect y={y} width={SPARK_WIDTH} height={height} />
+            </clipPath>
+            <polygon points={`0,${zero} ${points} ${SPARK_WIDTH},${zero}`} fill={color} opacity="0.18" />
+            <polyline points={points} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          </g>
+        ))}
+        <line x2={SPARK_WIDTH} y1={zero} y2={zero} stroke="#71717a" vectorEffect="non-scaling-stroke" />
+      </svg>
+    </div>
   );
 }
 
@@ -57,7 +80,7 @@ function Figure({ label, hint, title, tone = 'text-white', children }) {
  * El reparto comparte fila mientras la tarjeta mida 840 px; el diseño depende del ancho de la
  * tarjeta y no del de la ventana. Con CFD abiertos, su resultado latente va en una
  * cifra propia: no forma parte del valor de la cartera ni del ROI, pero sí del resultado neto, que
- * así coincide con el "Resultado neto total" del Perfil.
+ * así es la suma de las inversiones del Perfil, antes del cambio de divisa.
  *
  * @param {{ stats: object, leverage?: object, positions: Array<object>, eurUsd: number,
  *   progression?: Array<{ date: string, value: number, invested: number, realizedGain?: number }> }} props
@@ -120,7 +143,7 @@ export default function PortfolioSummary({ stats, leverage, positions, eurUsd, p
 
             {performance && performance.netGainPct !== null && (
               <div className="flex items-center gap-4 @min-[640px]:basis-full @min-[840px]:basis-auto @min-[1080px]:min-w-0 @min-[1080px]:flex-1">
-                <Sparkline values={points.map((point) => point.value)} />
+                <Sparkline values={performanceSeries(points)} />
                 <div className="shrink-0">
                   <div className={`font-semibold tabular-nums ${toneOf(performance.netGain)}`}>
                     {formatSignedPercent(performance.netGainPct)}
@@ -157,7 +180,12 @@ export default function PortfolioSummary({ stats, leverage, positions, eurUsd, p
             >
               <Amount>{formatSignedCurrency(realized, currency)}</Amount>
             </Figure>
-            <Figure label="Resultado neto" hint="latente + realizado" tone={toneOf(net)}>
+            <Figure
+              label="Resultado neto"
+              title="Sin el cambio de divisa. El beneficio real, que lo incluye, está en Perfil"
+              hint="latente + realizado"
+              tone={toneOf(net)}
+            >
               <Amount>{formatSignedCurrency(net, currency)}</Amount>
             </Figure>
           </dl>

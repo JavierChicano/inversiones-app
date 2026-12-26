@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { normalizeTicker, toFiniteNumber, toOptionalText, toValidDate } from '@/lib/validation/common';
 import { validateNewTransaction, validateTransactionUpdate } from '@/lib/validation/transaction';
 import { validateCurrencyExchangeUpdate, validateNewCurrencyExchange } from '@/lib/validation/currencyExchange';
-import { validateNewStakingPosition, validateUnstake } from '@/lib/validation/staking';
+import { validateNewStakingPosition, validateReward, validateSaleStaking, validateUnstake } from '@/lib/validation/staking';
 import { validateCloseLeveragedPosition, validateLeveragedPositionUpdate, validateNewLeveragedPosition } from '@/lib/validation/leverage';
 import { inferAssetType, validateNewWatchlistItem, validateWatchlistUpdate } from '@/lib/validation/watchlist';
 import { validateLogin, validatePasswordChange, validateRegistration } from '@/lib/validation/auth';
@@ -131,9 +131,30 @@ describe('staking', () => {
     expect(validateNewStakingPosition({ ...valid, startDate: 'x' }).error).toBe('Fecha de inicio inválida');
   });
 
-  test('unstake', () => {
-    expect(validateUnstake({ amountToUnstake: 0 }).error).toBe('La cantidad a retirar debe ser mayor que 0');
-    expect(validateUnstake({ amountToUnstake: '0.5' }).data).toEqual({ amountToUnstake: 0.5 });
+  test('retirada', () => {
+    const base = { assetTicker: 'eth', date: '2026-01-01' };
+    expect(validateUnstake({ ...base, amount: 0 }).error).toBe('La cantidad a retirar debe ser mayor que 0');
+    expect(validateUnstake({ ...base, amount: '0.5' }).data).toMatchObject({ assetTicker: 'ETH', all: false, amount: 0.5 });
+    expect(validateUnstake({ ...base, all: true }).data).toMatchObject({ all: true, amount: 0 });
+    expect(validateUnstake({ ...base, all: true, date: '2099-01-01' }).error).toBe('La fecha no puede ser futura');
+  });
+
+  test('recompensa: cantidad, total del bróker o ninguna', () => {
+    const base = { assetTicker: 'ETH', date: '2026-01-01' };
+    expect(validateReward({ ...base, amount: '0.1' }).data).toMatchObject({ amount: 0.1, brokerTotal: null });
+    expect(validateReward({ ...base, brokerTotal: 0.7 }).data).toMatchObject({ amount: null, brokerTotal: 0.7 });
+    expect(validateReward({ ...base, none: true }).data).toMatchObject({ amount: 0, brokerTotal: null });
+    expect(validateReward(base).ok).toBe(false);
+    expect(validateReward({ ...base, amount: -1 }).ok).toBe(false);
+  });
+
+  test('lo que una venta dice del staking', () => {
+    expect(validateSaleStaking(undefined).data).toEqual({ withdraw: 'NONE', amount: 0, reward: 0, brokerTotal: null });
+    expect(validateSaleStaking({ withdraw: 'AMOUNT', amount: 2, reward: 0.1 }).data).toEqual({ withdraw: 'AMOUNT', amount: 2, reward: 0.1, brokerTotal: null });
+    expect(validateSaleStaking({ withdraw: 'AMOUNT' }).ok).toBe(false);
+    expect(validateSaleStaking({ withdraw: 'X' }).ok).toBe(false);
+    expect(validateSaleStaking({ withdraw: 'ALL', brokerTotal: -1 }).ok).toBe(false);
+    expect(validateSaleStaking({ withdraw: 'ALL', reward: -1 }).ok).toBe(false);
   });
 });
 

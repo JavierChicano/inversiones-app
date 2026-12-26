@@ -7,6 +7,8 @@ import { jsonError } from '@/lib/api/http';
 import { toValidDate } from '@/lib/validation/common';
 import { buildDashboardStats, buildPortfolio, realizedGainAt, toTime } from '@/lib/utils/portfolio';
 import { DEFAULT_EUR_USD_RATE } from '@/lib/utils/currencyExchangeMetrics';
+import { CurrencyExchangeRepository } from '@/lib/repository/currencyExchange.repository';
+import { calculateRealReturn } from '@/lib/utils/realReturn';
 import { findLeveragedPositionsByUser } from '@/lib/repository/leverage.repository';
 import { enrichLeveragedPositions, summarizeLeveragedPositions } from '@/lib/utils/leverage';
 
@@ -92,7 +94,10 @@ export async function GET(request) {
       return NextResponse.json({ progression, transactions: transactionsForChart, progressionMeta });
     }
 
-    const leveragedRows = await findLeveragedPositionsByUser(auth.userId);
+    const [leveragedRows, exchanges] = await Promise.all([
+      findLeveragedPositionsByUser(auth.userId),
+      CurrencyExchangeRepository.getByUserId(auth.userId),
+    ]);
     const tickers = [
       ...new Set([...userTransactions.map((tx) => tx.assetTicker), ...leveragedRows.map((row) => row.assetTicker)]),
       FX_TICKER,
@@ -119,6 +124,16 @@ export async function GET(request) {
     const { openPositions, closedPositions } = enrichLeveragedPositions(leveragedRows, assetMap);
     const leverageSummary = summarizeLeveragedPositions(openPositions, closedPositions);
 
+    const real = calculateRealReturn({
+      transactions: userTransactions,
+      exchanges,
+      leveraged: leveragedRows,
+      resultUsd:
+        stats.netTotal + totalCurrentValue - currentInvested + leverageSummary.realizedNetPnl + leverageSummary.unrealizedNetPnl,
+      eurUsd: eurUsdRate,
+    });
+    const fromEur = (eur) => ({ eur, usd: eur * eurUsdRate });
+
     if (progression.length === 0) {
       progression.push({
         date: new Date().toISOString(),
@@ -141,6 +156,16 @@ export async function GET(request) {
         winRate: stats.winRate,
         totalFees: stats.totalFees,
         closedPositions: stats.closedPositions,
+        // Frente a los euros puestos de verdad, con el cambio de divisa (ver lib/utils/realReturn.js)
+        real: {
+          profit: fromEur(real.profitEur),
+          currency: fromEur(real.currencyEur),
+          contributed: fromEur(real.contributedEur),
+          capital: fromEur(real.capitalEur),
+          current: fromEur(real.currentEur),
+          roi: real.roi,
+          annualRoi: real.annualRoi,
+        },
         winningTrades: portfolio.realizedTrades.filter((trade) => trade.gainLoss > 0).length,
       },
       // El nombre del activo solo es para enseñarlo: el motor de cartera trabaja con tickers

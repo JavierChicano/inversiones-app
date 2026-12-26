@@ -58,7 +58,7 @@ export default function CurrencySummary({ metrics, eurToUsd, returns }) {
 
       <dl className="divide-y divide-zinc-800 self-center">
         <SummaryRow label="Tipo actual">1 EUR = {formatRate(eurToUsd)} USD</SummaryRow>
-        <SummaryRow label="Tu tipo medio de compra">{averageRate > 0 ? formatRate(averageRate) : '—'}</SummaryRow>
+        <SummaryRow label="Tipo de cambio medio de compra">{averageRate > 0 ? formatRate(averageRate) : '—'}</SummaryRow>
         <SummaryRow label="Ya realizado" hint={`${returns} ${returns === 1 ? 'vuelta' : 'vueltas'} a euros`} tone={toneOf(realizedNetEur)}>
           <Amount>{formatSignedCurrency(realizedNetEur)}</Amount>
         </SummaryRow>

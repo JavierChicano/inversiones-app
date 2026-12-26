@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { periodPerformance } from '@/lib/utils/periodPerformance';
+import { performanceSeries, periodPerformance } from '@/lib/utils/periodPerformance';
 
 describe('periodPerformance', () => {
   test('sin dos puntos con datos no hay rendimiento', () => {
@@ -32,5 +32,28 @@ describe('periodPerformance', () => {
     ]);
     expect(result.netGain).toBe(150);
     expect(result.netGainPct).toBeCloseTo(10, 9);
+  });
+});
+
+describe('performanceSeries', () => {
+  test('empieza en 0 % y acaba en la cifra del periodo', () => {
+    const points = [
+      { value: 1000, invested: 1000 },
+      { value: 900, invested: 1000 },
+      { value: 1650, invested: 1500 },
+    ];
+    const series = performanceSeries(points);
+    expect(series[0]).toBe(0);
+    expect(series[1]).toBeCloseTo(-10, 9);
+    expect(series[2]).toBe(periodPerformance(points).netGainPct);
+  });
+
+  test('comprar no mueve la línea', () => {
+    expect(performanceSeries([{ value: 1000, invested: 1000 }, { value: 1500, invested: 1500 }])).toEqual([0, 0]);
+  });
+
+  test('los puntos sin datos se saltan', () => {
+    expect(performanceSeries([])).toEqual([]);
+    expect(performanceSeries([{ value: 100, invested: 100 }, { value: null, invested: 100 }])).toEqual([0]);
   });
 });

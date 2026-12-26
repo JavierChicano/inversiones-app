@@ -5,6 +5,7 @@ import { useRefresh } from '@/app/dashboard/layout';
 import TransactionsTable from "@/components/dashboard/TransactionsTable";
 import { useAuth } from "@/context/AuthContext";
 import { useCache } from "@/context/CacheContext";
+import TransactionSummary from "@/components/dashboard/TransactionSummary";
 import TransactionFilters, { NO_FILTERS } from "@/components/dashboard/TransactionFilters";
 
 export default function TransactionsPage() {
@@ -106,12 +107,20 @@ export default function TransactionsPage() {
     return result;
   }, [transactions, filters]);
 
+  const years = useMemo(
+    () => [...new Set(transactions.map((t) => new Date(t.date).getFullYear()))].sort((a, b) => b - a),
+    [transactions]
+  );
+
   return (
     <div className="space-y-6">
         <QuickAddTransaction onTransactionAdded={handleTransactionsChanged} />
 
         {!loading && !error && transactions.length > 0 && (
-          <TransactionFilters filters={filters} onChange={setFilters} transactions={filteredTransactions} />
+          <>
+            <TransactionFilters filters={filters} onChange={setFilters} transactions={filteredTransactions} years={years} />
+            <TransactionSummary transactions={filteredTransactions} />
+          </>
         )}
 
         {loading && (

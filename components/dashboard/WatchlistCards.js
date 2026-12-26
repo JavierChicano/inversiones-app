@@ -1,6 +1,6 @@
 'use client';
 
-import { formatPrice, formatSignedPercent } from '@/lib/utils/formatters';
+import { formatDate, formatPrice, formatSignedPercent } from '@/lib/utils/formatters';
 import AssetTypeBadge from './AssetTypeBadge';
 import RowMenu from './RowMenu';
 
@@ -20,11 +20,11 @@ function describe({ price, buy, sell, signal }) {
   return { text: sell ? 'Por debajo de tu precio de venta' : 'Por encima de tu precio de compra', tone: 'text-zinc-300' };
 }
 
-/** Escala de precios: zona de compra, zona de venta y el precio actual. Las cifras van debajo */
+/** Escala de precios: zona de compra, zona de venta, tus compras y el precio actual. Las cifras van debajo */
 function PriceScale({ status }) {
-  const { buy, sell, dot } = status;
+  const { buy, sell, dot, purchases } = status;
   return (
-    <div aria-hidden="true" className="relative my-3 h-2 rounded-full bg-zinc-800">
+    <div aria-hidden="true" className={`relative mb-3 h-2 rounded-full bg-zinc-800 ${purchases ? 'mt-8' : 'mt-3'}`}>
       {buy && (
         <>
           <span className="absolute inset-y-0 left-0 rounded-l-full bg-green-500/35" style={{ width: `${buy.mark}%` }} />
@@ -37,6 +37,19 @@ function PriceScale({ status }) {
           <span className="absolute -inset-y-0.5 w-0.5 -translate-x-1/2 bg-red-500" style={{ left: `${sell.mark}%` }} />
         </>
       )}
+      {/* Por encima de la barra, para que el precio actual no las tape */}
+      {purchases?.groups.map(({ mark, items }) => (
+        <span
+          key={mark}
+          title={items.map(({ price, date }) => `Compraste a ${formatPrice(price)} el ${formatDate(date)}`).join('\n')}
+          className="absolute -top-5 -translate-x-1/2"
+          style={{ left: `${mark}%` }}
+        >
+          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-orange-400 text-[10px] font-bold leading-none tabular-nums text-zinc-950">
+            {items.length > 1 && items.length}
+          </span>
+        </span>
+      ))}
       {dot !== null && (
         <span
           className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-3 border-zinc-900 bg-white"
@@ -44,6 +57,16 @@ function PriceScale({ status }) {
         />
       )}
     </div>
+  );
+}
+
+/** Leyenda de los puntos naranjas */
+function Purchases({ average, count }) {
+  return (
+    <p className="flex items-center gap-1.5 whitespace-nowrap text-xs tabular-nums text-zinc-500">
+      <span className="h-2 w-2 shrink-0 rounded-full bg-orange-400" />
+      {count === 1 ? 'Compraste a' : `${count} compras · media`} {formatPrice(average)}
+    </p>
   );
 }
 
@@ -114,7 +137,10 @@ export default function WatchlistCards({ entries, onEdit, onDelete }) {
               </div>
             </div>
 
-            <p className={`mt-3 text-sm font-semibold ${tone}`}>{text}</p>
+            <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+              <p className={`text-sm font-semibold ${tone}`}>{text}</p>
+              {status.purchases && <Purchases {...status.purchases} />}
+            </div>
             <PriceScale status={status} />
             <div className="flex items-start justify-between gap-4">
               <Side kind="buy" target={status.buy} onAdd={() => onEdit(item, SIDES.buy.field)} />

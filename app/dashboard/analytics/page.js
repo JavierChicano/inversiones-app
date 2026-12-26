@@ -3,20 +3,13 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRefresh } from '@/app/dashboard/layout';
-import {
-  formatCurrency,
-  formatDurationMinutes,
-  formatHoldingTime,
-  formatPercent,
-  formatSignedCurrency,
-  formatSignedPercent,
-} from '@/lib/utils/formatters';
-import SplitStatsCard from '@/components/dashboard/SplitStatsCard';
-import Amount from '@/components/Amount';
+import ClosedSummary from '@/components/dashboard/ClosedSummary';
+import GainsCalendar from '@/components/dashboard/GainsCalendar';
+import ClosedByAsset from '@/components/dashboard/ClosedByAsset';
 import RealizedGainsChart from '@/components/dashboard/RealizedGainsChart';
-import ClosedPositionsTable from '@/components/dashboard/ClosedPositionsTable';
 import { useMainCurrency } from '@/lib/hooks/useMainCurrency';
-import { TrendingUpIcon, PercentIcon, BarChartIcon, CashIcon, ClockIcon } from '@/components/icons';
+import { flattenTrades, gainsAgainstLosses, gainsCalendar, groupByAsset } from '@/lib/utils/closedAnalysis';
+import { toMonthKey } from '@/lib/utils/contributions';
 
 export default function AnalyticsPage() {
   const { token } = useAuth();
@@ -24,7 +17,8 @@ export default function AnalyticsPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const { currency, fromUsd } = useMainCurrency();
+  const [month, setMonth] = useState(null); // 'YYYY-MM' elegido en el calendario
+  const { currency, fromUsd, fromEur } = useMainCurrency();
 
   useEffect(() => {
     const fetchAnalytics = async () => {
@@ -91,165 +85,30 @@ export default function AnalyticsPage() {
   }
 
   const { metrics, closedPositions, progression } = data;
-  // Importes en la moneda principal (Perfil), a partir de los campos en USD de la API
-  const eurUsd = data.exchangeRate.eurUsd;
-  const money = (usd) => formatCurrency(fromUsd(usd, eurUsd), currency);
-  const signedMoney = (usd) => formatSignedCurrency(fromUsd(usd, eurUsd), currency);
-  const EMPTY_SEGMENT = { totalTrades: 0, totalGainLoss: 0, totalGainLossEur: 0, totalInvested: 0, totalInvestedEur: 0, globalROI: 0, avgGainPerTrade: 0, avgGainPerTradeEur: 0, winRate: 0, winningTrades: 0, losingTrades: 0, avgHoldingDays: 0, avgHoldingMinutes: 0 };
-  const spotMetrics = { ...EMPTY_SEGMENT, ...(metrics.spot || {}) };
-  const leverageMetrics = { ...EMPTY_SEGMENT, liquidations: 0, ...(metrics.leverage || {}) };
-  const pnlClass = (value) => (value >= 0 ? 'text-green-400' : 'text-red-400');
+  const { eurUsd } = data.exchangeRate;
+  // La API da los cierres en EUR y las métricas en USD: todo se enseña en la moneda principal (Perfil)
+  const main = { currency, fromUsd: (usd) => fromUsd(usd, eurUsd), fromEur: (eur) => fromEur(eur, eurUsd) };
+  const trades = flattenTrades(closedPositions);
+  const ofMonth = month ? trades.filter(({ date }) => toMonthKey(date) === month) : trades;
+  // Al recargar, el mes elegido puede haberse quedado sin cierres
+  const activeMonth = ofMonth.length > 0 ? month : null;
 
   return (
     <div className="space-y-6">
       {/* Sin cabecera propia: el título lo da la pestaña */}
+      <ClosedSummary metrics={metrics} sides={gainsAgainstLosses(trades)} {...main} />
 
-      {/* Métricas principales: total destacado + desglose contado / CFD */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
-        <SplitStatsCard
-          title="Ganancia Total Realizada"
-          value={
-            <span className={metrics.totalGainLoss >= 0 ? 'text-green-500' : 'text-red-500'}>
-              {signedMoney(metrics.totalGainLoss)}
-            </span>
-          }
-          subValue={`${metrics.totalTrades} operaciones en ${metrics.totalTickers} tickers`}
-          sensitive
-          color={metrics.totalGainLoss >= 0 ? 'green' : 'red'}
-          icon={<CashIcon className="w-6 h-6" />}
-          segments={[
-            {
-              label: 'Contado',
-              tone: 'spot',
-              value: signedMoney(spotMetrics.totalGainLoss),
-              valueClassName: pnlClass(spotMetrics.totalGainLoss),
-              hint: `${spotMetrics.totalTrades} ventas`,
-            },
-            {
-              label: 'CFD',
-              tone: 'cfd',
-              value: signedMoney(leverageMetrics.totalGainLoss),
-              valueClassName: pnlClass(leverageMetrics.totalGainLoss),
-              hint: `${leverageMetrics.totalTrades} cierres`,
-            },
-          ]}
-        />
+      <GainsCalendar years={gainsCalendar(trades)} selected={activeMonth} onSelect={setMonth} {...main} />
 
-        <SplitStatsCard
-          title="ROI Global"
-          value={
-            <span className={metrics.globalROI >= 0 ? 'text-blue-500' : 'text-orange-500'}>
-              {formatSignedPercent(metrics.globalROI)}
-            </span>
-          }
-          subValue={<>Invertido: <Amount>{money(metrics.totalInvested)}</Amount></>}
-          color={metrics.globalROI >= 0 ? 'blue' : 'orange'}
-          icon={<BarChartIcon className="w-6 h-6" />}
-          segments={[
-            {
-              label: 'Contado',
-              tone: 'spot',
-              value: formatSignedPercent(spotMetrics.globalROI),
-              valueClassName: pnlClass(spotMetrics.globalROI),
-              hint: <>sobre <Amount>{money(spotMetrics.totalInvested)}</Amount></>,
-            },
-            {
-              label: 'CFD',
-              tone: 'cfd',
-              value: formatSignedPercent(leverageMetrics.globalROI),
-              valueClassName: pnlClass(leverageMetrics.globalROI),
-              hint: <>garantía <Amount>{money(leverageMetrics.totalInvested)}</Amount></>,
-            },
-          ]}
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <ClosedByAsset
+          assets={groupByAsset(activeMonth ? ofMonth : trades)}
+          month={activeMonth}
+          onClearMonth={() => setMonth(null)}
+          {...main}
         />
-
-        <SplitStatsCard
-          title="Ganancia Media por Trade"
-          value={
-            <span className={metrics.avgGainPerTrade >= 0 ? 'text-purple-500' : 'text-red-500'}>
-              {signedMoney(metrics.avgGainPerTrade)}
-            </span>
-          }
-          subValue="Por operación cerrada"
-          sensitive
-          color={metrics.avgGainPerTrade >= 0 ? 'purple' : 'red'}
-          icon={<TrendingUpIcon className="w-6 h-6" />}
-          segments={[
-            {
-              label: 'Contado',
-              tone: 'spot',
-              value: signedMoney(spotMetrics.avgGainPerTrade),
-              valueClassName: pnlClass(spotMetrics.avgGainPerTrade),
-              hint: 'por venta',
-            },
-            {
-              label: 'CFD',
-              tone: 'cfd',
-              value: signedMoney(leverageMetrics.avgGainPerTrade),
-              valueClassName: pnlClass(leverageMetrics.avgGainPerTrade),
-              hint: 'por cierre',
-            },
-          ]}
-        />
-
-        <SplitStatsCard
-          title="Win Rate"
-          value={
-            <span className={metrics.winRate >= 50 ? 'text-green-500' : 'text-orange-500'}>
-              {formatPercent(metrics.winRate, 0)}
-            </span>
-          }
-          subValue={`${metrics.winningTrades} ganadoras / ${metrics.losingTrades} perdedoras`}
-          color={metrics.winRate >= 50 ? 'green' : 'orange'}
-          icon={<PercentIcon className="w-6 h-6" />}
-          segments={[
-            {
-              label: 'Contado',
-              tone: 'spot',
-              value: formatPercent(spotMetrics.winRate, 0),
-              valueClassName: spotMetrics.winRate >= 50 ? 'text-green-400' : 'text-orange-400',
-              hint: `${spotMetrics.winningTrades} / ${spotMetrics.losingTrades}`,
-            },
-            {
-              label: 'CFD',
-              tone: 'cfd',
-              value: formatPercent(leverageMetrics.winRate, 0),
-              valueClassName: leverageMetrics.winRate >= 50 ? 'text-green-400' : 'text-orange-400',
-              hint: `${leverageMetrics.winningTrades} / ${leverageMetrics.losingTrades}${leverageMetrics.liquidations ? ` · ${leverageMetrics.liquidations} liq.` : ''}`,
-            },
-          ]}
-        />
-
-        <SplitStatsCard
-          title="Tiempo Posesión Medio"
-          color="cyan"
-          icon={<ClockIcon className="w-6 h-6" />}
-          layout="rows"
-          segments={[
-            {
-              label: 'Contado',
-              tone: 'spot',
-              value: spotMetrics.totalTrades > 0 ? formatHoldingTime(spotMetrics.avgHoldingDays) : '-',
-              valueClassName: 'text-cyan-400',
-              hint: `${spotMetrics.totalTrades} ventas · en días`,
-            },
-            {
-              label: 'CFD',
-              tone: 'cfd',
-              // En CFD se mide de apertura a cierre con minutos: las operaciones duran horas o minutos
-              value: leverageMetrics.totalTrades > 0 ? formatDurationMinutes(leverageMetrics.avgHoldingMinutes) : '-',
-              valueClassName: 'text-cyan-400',
-              hint: `${leverageMetrics.totalTrades} cierres · apertura → cierre`,
-            },
-          ]}
-        />
+        <RealizedGainsChart data={progression} exchangeRate={eurUsd} />
       </div>
-
-      {/* Gráfico de ganancias realizadas */}
-      <RealizedGainsChart data={progression} exchangeRate={eurUsd} />
-
-      {/* Tabla de posiciones cerradas */}
-      <ClosedPositionsTable data={closedPositions} eurUsd={eurUsd} />
     </div>
   );
 }

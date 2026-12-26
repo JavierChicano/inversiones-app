@@ -22,7 +22,8 @@ describe('calculateCurrencyExchangeMetrics (FIFO)', () => {
     expect(byId.get(2)).toMatchObject({ mode: 'closed', basisEur: 500, proceedsEur: 522.5, differenceEur: 22.5 });
     expect(byId.get(2).percentage).toBeCloseTo(4.5, 9);
 
-    expect(byId.get(1)).toMatchObject({ mode: 'open', basisEur: 1000, currentValueEur: 1100, differenceEur: 100, percentage: 10 });
+    // Del envío solo cuenta la mitad que sigue en dólares
+    expect(byId.get(1)).toMatchObject({ mode: 'open', remainingUsd: 550, basisEur: 500, currentValueEur: 550, differenceEur: 50, percentage: 10 });
 
     expect(summary.investedEur).toBe(1000);
     expect(summary.recoveredEur).toBe(522.5);
@@ -33,6 +34,15 @@ describe('calculateCurrencyExchangeMetrics (FIFO)', () => {
     expect(summary.totalNetEur).toBe(72.5);
     expect(summary.recoveryRate).toBeCloseTo(52.25, 9);
     expect(summary.openCount).toBe(1);
+  });
+
+  test('las filas suman el resultado total y un envío ya devuelto no cuenta dos veces', () => {
+    const { byId, summary } = calculateCurrencyExchangeMetrics(
+      [eurToUsd(1, 100, 1.2, '2024-01-01'), eurToUsd(2, 200, 1.1, '2024-01-02'), usdToEur(3, 200, 0.9, '2024-02-01'), eurToUsd(4, 50, 1.05, '2024-03-01')],
+      1.0
+    );
+    expect(byId.get(1)).toEqual({ mode: 'returned', remainingUsd: 0, basisEur: 0, currentValueEur: 0, differenceEur: 0, percentage: 0 });
+    expect([...byId.values()].reduce((sum, item) => sum + item.differenceEur, 0)).toBeCloseTo(summary.totalNetEur, 9);
   });
 
   test('ordena por fecha aunque los ids lleguen desordenados', () => {
