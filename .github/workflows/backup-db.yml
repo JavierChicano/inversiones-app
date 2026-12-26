@@ -5,15 +5,21 @@ name: Backup de la base de datos (manual)
 on:
   workflow_dispatch:
 
+# Este workflow no toca el repositorio: el token automático se queda sin ningún permiso
+permissions: {}
+
 jobs:
   backup-db:
     runs-on: ubuntu-latest
 
     steps:
       - name: Llamar al endpoint de Vercel para generar el backup en R2
+        env:
+          VERCEL_URL: ${{ secrets.VERCEL_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl -L -X POST ${{ secrets.VERCEL_URL }}/api/cronjobs/backup-db \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+          curl -L -X POST "$VERCEL_URL/api/cronjobs/backup-db" \
+            -H "Authorization: Bearer $CRON_SECRET" \
             -H "Content-Type: application/json" \
             -d '{}' \
             --fail \

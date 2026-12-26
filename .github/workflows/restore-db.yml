@@ -13,20 +13,24 @@ on:
         required: true
         type: string
 
+# El token automático del workflow solo puede leer el código
+permissions:
+  contents: read
+
 jobs:
   restore-db:
     runs-on: ubuntu-latest
 
+    # Nada secreto a nivel de job: cada paso recibe solo las credenciales que usa. Así el código
+    # de terceros que se ejecuta al instalar dependencias no tiene delante las claves de
+    # producción.
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       AWS_DEFAULT_REGION: auto
       AWS_REQUEST_CHECKSUM_CALCULATION: when_required
       AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
-      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
-      TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
-      TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+      # Lo que escribe quien lanza el workflow llega a los scripts como variable de entorno,
+      # nunca pegado dentro del propio comando (se podría colar otro comando en el nombre).
+      BACKUP_FILE: ${{ inputs.backup_file }}
 
     steps:
       - name: Comprobar confirmación
@@ -35,41 +39,70 @@ jobs:
           echo "❌ Debes escribir RESTAURAR en el campo de confirmación"
           exit 1
 
+      - name: Comprobar el nombre del fichero
+        run: |
+          if [[ ! "$BACKUP_FILE" =~ ^[A-Za-z0-9._/-]+\.sql$ ]] || [[ "$BACKUP_FILE" == *..* ]] || [[ "$BACKUP_FILE" == /* ]]; then
+            echo "❌ Nombre de fichero no válido: solo letras, números, puntos, guiones y barras, acabado en .sql"
+            exit 1
+          fi
+
+      # Las acciones van fijadas a un commit concreto: una etiqueta como @v4 se puede mover a
+      # otro código sin que cambie nada en este fichero.
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Instalar Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: latest
+          bun-version: 1.2.19
 
       - name: Instalar dependencias
         run: bun install --frozen-lockfile
 
       - name: Descargar backup de R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
-          aws s3 cp "s3://$R2_BUCKET/${{ inputs.backup_file }}" restore.sql \
+          aws s3 cp "s3://$R2_BUCKET/$BACKUP_FILE" restore.sql \
             --endpoint-url "$R2_ENDPOINT" || {
-              echo "❌ No se encontró ${{ inputs.backup_file }}. Backups disponibles:"
+              echo "❌ No se encontró $BACKUP_FILE. Backups disponibles:"
               aws s3 ls "s3://$R2_BUCKET/" --endpoint-url "$R2_ENDPOINT"
               exit 1
             }
 
-      - name: Copia de seguridad del estado actual (por si acaso)
+      - name: Volcar el estado actual (por si acaso)
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: bun run scripts/db/dump.ts pre-restore.sql
+
+      - name: Guardar en R2 la copia del estado actual
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
           FILE="pre-restore/backup-$(date -u +%d-%m-%Y_%H%M%S).sql"
-          bun run scripts/db/dump.ts pre-restore.sql
           aws s3 cp pre-restore.sql "s3://$R2_BUCKET/$FILE" \
             --endpoint-url "$R2_ENDPOINT" \
             --content-type "application/sql"
           echo "Estado previo guardado en $FILE"
 
       - name: Restaurar en Turso
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: bun run scripts/db/restore.ts restore.sql --yes
 
       - name: Verificar resultado
         if: success()
-        run: echo "✅ Base de datos restaurada desde ${{ inputs.backup_file }}"
+        run: echo "✅ Base de datos restaurada desde $BACKUP_FILE"
 
       - name: Notificar error
         if: failure()

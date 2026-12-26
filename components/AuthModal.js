@@ -8,6 +8,7 @@ import BrandMark from './BrandMark';
 import DialRings from './home/DialRings';
 import { DEFAULT_SKY, localHour, skyColor } from './home/dialGeometry';
 import { EyeIcon, EyeOffIcon } from './icons';
+import { MIN_PASSWORD_LENGTH } from '@/lib/validation/auth';
 
 const MODES = ['login', 'register'];
 
@@ -239,7 +240,7 @@ function AuthDialog({ onClose }) {
                     <label htmlFor={ids.password} className={FIELD_LABEL}>
                       Contraseña
                     </label>
-                    <span className={`text-xs text-zinc-600 ${isLogin ? 'invisible' : ''}`}>Mínimo 6 caracteres</span>
+                    <span className={`text-xs text-zinc-600 ${isLogin ? 'invisible' : ''}`}>Mínimo {MIN_PASSWORD_LENGTH} caracteres</span>
                   </div>
                   <div className="relative mt-2">
                     <input
@@ -251,7 +252,7 @@ function AuthDialog({ onClose }) {
                       placeholder="••••••••"
                       autoComplete={isLogin ? 'current-password' : 'new-password'}
                       required
-                      minLength={6}
+                      minLength={isLogin ? undefined : MIN_PASSWORD_LENGTH}
                       disabled={loading}
                     />
                     <button

@@ -19,7 +19,7 @@ import { POST as refreshUser } from '@/app/api/assets/refresh-user/route';
 import { GET as dashboardStats } from '@/app/api/dashboard/stats/route';
 import { REPORT_CSP } from '@/app/api/reports/[id]/view/route';
 import { refreshAssetsForUsers, sortByStaleness } from '@/lib/services/assetRefresh.service';
-import { getRateLimit, hitRateLimit, reserveRateLimit, resetRateLimit } from '@/lib/rateLimit';
+import { getRateLimit, hitRateLimit, purgeStaleRateLimits, reserveRateLimit, resetRateLimit } from '@/lib/rateLimit';
 import { generateToken, verifyToken } from '@/lib/auth/jwt';
 import { createTestUser, query, resetDatabase, seedAssets } from '../helpers/db.js';
 import { installFetchMock } from '../helpers/fetchMock.js';
@@ -138,6 +138,82 @@ describe('límites de intentos', () => {
     // Otro email desde la misma IP sigue pudiendo entrar (el cupo por IP es más amplio)
     const other = await call(login, '/api/auth/login', { method: 'POST', body: { email: 'otra@test.com', password: 'secret123' } });
     expect(other.status).toBe(200);
+  });
+
+  const loginFrom = (ip, email, password) =>
+    call(login, '/api/auth/login', { method: 'POST', headers: { 'x-forwarded-for': ip }, body: { email, password } });
+
+  test('login: una ráfaga de peticiones simultáneas no prueba más contraseñas que el cupo', async () => {
+    await createTestUser({ email: 'victima@test.com', password: 'secret123' });
+
+    const burst = await Promise.all(
+      Array.from({ length: 40 }, (_, i) => loginFrom('9.9.9.9', 'victima@test.com', `intento-${i}`))
+    );
+
+    // Solo 10 llegan a comprobar la contraseña (401); el resto se rechaza antes de verificarla
+    expect(burst.filter((r) => r.status === 401)).toHaveLength(10);
+    expect(burst.filter((r) => r.status === 429)).toHaveLength(30);
+  });
+
+  test('login: quien agota el cupo desde su IP no deja fuera al dueño de la cuenta', async () => {
+    await createTestUser({ email: 'victima@test.com', password: 'secret123' });
+
+    for (let i = 0; i < 25; i += 1) await loginFrom('9.9.9.9', 'victima@test.com', 'mala');
+    expect((await loginFrom('9.9.9.9', 'victima@test.com', 'secret123')).status).toBe(429);
+
+    // Los intentos rechazados por el cupo de IP + email no gastan el tope general del email
+    const [general] = await query('SELECT count FROM rate_limits WHERE key = ?', ['login-email:victima@test.com']);
+    expect(Number(general.count)).toBe(10);
+
+    expect((await loginFrom('1.1.1.1', 'victima@test.com', 'secret123')).status).toBe(200);
+  });
+
+  test('login: el tope general por email frena un ataque repartido entre muchas IP', async () => {
+    await createTestUser({ email: 'victima@test.com', password: 'secret123' });
+
+    await hitRateLimit('login-email:victima@test.com', { windowMs: 15 * 60_000, amount: 99 });
+    expect((await loginFrom('2.2.2.2', 'victima@test.com', 'mala')).status).toBe(401); // intento nº 100
+    expect((await loginFrom('3.3.3.3', 'victima@test.com', 'secret123')).status).toBe(429);
+  });
+
+  test('login: un acierto no gasta los topes generales', async () => {
+    await createTestUser({ email: 'habitual@test.com', password: 'secret123' });
+
+    for (let i = 0; i < 3; i += 1) {
+      expect((await loginFrom('4.4.4.4', 'habitual@test.com', 'secret123')).status).toBe(200);
+    }
+
+    const rows = await query('SELECT key, count FROM rate_limits ORDER BY key');
+    expect(rows.map((row) => [row.key, Number(row.count)])).toEqual([
+      ['login-email:habitual@test.com', 0],
+      ['login-ip:4.4.4.4', 0],
+    ]);
+  });
+
+  test('login: un email imposible o una IP manipulada no dejan claves arbitrarias en la base de datos', async () => {
+    const huge = await loginFrom('5.5.5.5', `${'a'.repeat(5000)}@test.com`, 'x');
+    expect(huge.status).toBe(401);
+    expect(huge.json.error).toBe('Credenciales inválidas');
+    expect((await loginFrom('5.5.5.5', 'sin-arroba', 'x')).status).toBe(401);
+    expect(await query('SELECT key FROM rate_limits')).toHaveLength(0);
+
+    await loginFrom(`<script>${'x'.repeat(500)}`, 'nadie@test.com', 'mala');
+    const keys = (await query('SELECT key FROM rate_limits ORDER BY key')).map((row) => row.key);
+    expect(keys).toEqual(['login-email:nadie@test.com', 'login-ip:unknown', 'login-pair:unknown nadie@test.com']);
+  });
+
+  test('los contadores de ventanas antiguas se borran (a mano y desde el cron de snapshots)', async () => {
+    const now = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    await hitRateLimit('antiguo', { windowMs: 60_000, now: now - 2 * day });
+    await hitRateLimit('reciente', { windowMs: 60_000, now });
+
+    await purgeStaleRateLimits({ now });
+    expect((await query('SELECT key FROM rate_limits')).map((row) => row.key)).toEqual(['reciente']);
+
+    await hitRateLimit('antiguo', { windowMs: 60_000, now: now - 2 * day });
+    expect((await call(snapshot, '/api/cronjobs/snapshot', { method: 'POST', headers: cronHeaders })).status).toBe(200);
+    expect((await query('SELECT key FROM rate_limits')).map((row) => row.key)).toEqual(['reciente']);
   });
 
   test('login: un acierto reinicia el contador del email', async () => {

@@ -128,11 +128,19 @@ describe('POST /api/cronjobs/backup-db', () => {
 
 describe('/api/assets', () => {
   test('GET lista y GET por ticker', async () => {
-    const { authHeaders } = await createTestUser();
+    const { user, authHeaders } = await createTestUser();
+    const other = await createTestUser();
+    const buy = (userId, assetTicker) =>
+      db.insert(transactions).values({ userId, assetTicker, type: 'BUY', quantity: 1, pricePerUnit: 1, fees: 0, date: new Date('2025-01-01'), createdAt: new Date() });
+    await buy(user.id, 'AAPL');
+    await db.insert(watchlist).values({ userId: user.id, assetTicker: 'WATCHED', sellPrice: 5, addedAt: new Date() });
+    await buy(other.user.id, 'OLD');
 
+    // La lista solo trae lo que este usuario ha operado o sigue, no lo de otras cuentas
     const list = await call(listAssets, '/api/assets', { headers: authHeaders });
     expect(list.status).toBe(200);
-    expect(list.json.assets.map((a) => a.ticker).sort()).toEqual(['AAPL', 'EURUSD', 'OLD', 'WATCHED']);
+    expect(list.json.assets.map((a) => a.ticker).sort()).toEqual(['AAPL', 'WATCHED']);
+    expect((await call(listAssets, '/api/assets', { headers: other.authHeaders })).json.assets.map((a) => a.ticker)).toEqual(['OLD']);
 
     const one = await call(getAsset, '/api/assets/aapl', { headers: authHeaders }, { ticker: 'aapl' });
     expect(one.status).toBe(200);

@@ -7,6 +7,8 @@ import { findAllOpenLeveragedTickers } from '@/lib/repository/leverage.repositor
 import { findAllUserIds } from '@/lib/repository/user.repository';
 import { createSnapshots } from '@/lib/repository/portfolio.repository';
 import { jsonError } from '@/lib/api/http';
+import { purgeStaleRateLimits } from '@/lib/rateLimit';
+import { deleteExpiredRevokedTokens } from '@/lib/repository/session.repository';
 import { buildPortfolio, getOpenTickers, summarizeOpenPositions } from '@/lib/utils/portfolio';
 
 const FX_TICKER = 'EURUSD';
@@ -26,6 +28,14 @@ export async function POST(request) {
     }
 
     console.log('=== Cron Job: Snapshot y Sanitización ===');
+
+    // Limpieza de tablas auxiliares (contadores de intentos de ventanas ya cerradas y revocaciones
+    // de tokens caducados). Es mantenimiento: si falla, el snapshot sigue adelante.
+    try {
+      await Promise.all([purgeStaleRateLimits(), deleteExpiredRevokedTokens()]);
+    } catch (error) {
+      console.error('No se pudieron limpiar las tablas auxiliares:', error);
+    }
 
     const now = new Date();
     const [allTransactions, watchlistTickers, leveragedTickers, allAssets, userIds] = await Promise.all([

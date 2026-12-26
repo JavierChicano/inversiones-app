@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { Geist, Geist_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
@@ -32,12 +33,17 @@ export const metadata = {
     "Página para ver de manera rápida el dashboard de tus inversiones.",
 };
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  // Nonce de esta petición (lo genera proxy.js). Leer las cabeceras hace que todas las páginas se
+  // rendericen en cada petición y no al compilar: es imprescindible, porque una página generada
+  // de antemano no puede llevar un nonce nuevo y la política bloquearía sus scripts.
+  const nonce = (await headers()).get('x-nonce') || undefined;
+
   return (
     <html lang="es" suppressHydrationWarning>
       <head>
         {/* Antes del primer pintado: importes ya difuminados si el modo privacidad estaba activo */}
-        <script dangerouslySetInnerHTML={{ __html: PRIVACY_INIT_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: PRIVACY_INIT_SCRIPT }} />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${newsreader.variable} antialiased`}

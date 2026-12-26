@@ -4,7 +4,7 @@ import { generateToken } from '@/lib/auth/jwt';
 import { setAuthCookie } from '@/lib/auth/cookies';
 import { toPublicUser } from '@/lib/auth/publicUser';
 import { getClientIp } from '@/lib/auth/request';
-import { AUTH_LIMITS, checkLimits, recordAttempt } from '@/lib/auth/limits';
+import { AUTH_LIMITS, consumeLimits } from '@/lib/auth/limits';
 import { jsonError, readJsonBody, validationError } from '@/lib/api/http';
 import { validateRegistration } from '@/lib/validation/auth';
 
@@ -18,12 +18,9 @@ export async function POST(request) {
     const validation = validateRegistration((await readJsonBody(request)) || {});
     if (!validation.ok) return validationError(validation);
 
-    const signupLimit = [[`register-ip:${getClientIp(request)}`, AUTH_LIMITS.registerIp]];
-    const blocked = await checkLimits(signupLimit);
-    if (blocked) return blocked;
-
     // Cuenta cada intento válido, también los que chocan con un email ya registrado
-    await recordAttempt(signupLimit);
+    const blocked = await consumeLimits([[`register-ip:${getClientIp(request)}`, AUTH_LIMITS.registerIp]]);
+    if (blocked) return blocked;
 
     const { email, password, name } = validation.data;
     const user = await createUser({ email, password, name });

@@ -187,26 +187,34 @@ describe('watchlist', () => {
 describe('auth', () => {
   test('registro', () => {
     expect(validateRegistration({}).error).toBe('Email y contraseña son requeridos');
-    expect(validateRegistration({ email: 'bad', password: '123456' }).error).toBe('Formato de email inválido');
-    expect(validateRegistration({ email: 'a@b.com', password: '123' }).error).toBe('La contraseña debe tener al menos 6 caracteres');
+    expect(validateRegistration({ email: 'bad', password: '12345678' }).error).toBe('Formato de email inválido');
+    expect(validateRegistration({ email: 'a@b.com', password: '1234567' }).error).toBe('La contraseña debe tener al menos 8 caracteres');
     expect(validateRegistration({ email: 'a@b.com', password: 'x'.repeat(129) }).error).toBe('La contraseña no puede superar 128 caracteres');
 
-    const result = validateRegistration({ email: ' A@B.com ', password: '123456', name: '  Ana  ' });
-    expect(result.data).toEqual({ email: 'a@b.com', password: '123456', name: 'Ana' });
-    expect(validateRegistration({ email: 'a@b.com', password: '123456' }).data.name).toBeNull();
+    const result = validateRegistration({ email: ' A@B.com ', password: '12345678', name: '  Ana  ' });
+    expect(result.data).toEqual({ email: 'a@b.com', password: '12345678', name: 'Ana' });
+    expect(validateRegistration({ email: 'a@b.com', password: '12345678' }).data.name).toBeNull();
+    expect(validateRegistration({ email: `${'a'.repeat(250)}@b.com`, password: '12345678' }).error).toBe('Formato de email inválido');
   });
 
   test('login', () => {
     expect(validateLogin({ email: 'a@b.com' }).error).toBe('Email y contraseña son requeridos');
+    // Una contraseña corta antigua sigue sirviendo para entrar: el mínimo es solo para las nuevas
     expect(validateLogin({ email: 'A@B.com', password: 'x' }).data).toEqual({ email: 'a@b.com', password: 'x' });
+
+    // Lo que no puede ser una cuenta real se rechaza como unas credenciales equivocadas
+    const rejected = { ok: false, error: 'Credenciales inválidas', status: 401 };
+    expect(validateLogin({ email: 'sin-arroba', password: 'x' })).toEqual(rejected);
+    expect(validateLogin({ email: `${'a'.repeat(250)}@b.com`, password: 'x' })).toEqual(rejected);
+    expect(validateLogin({ email: 'a@b.com', password: 'x'.repeat(1025) })).toEqual(rejected);
   });
 
   test('cambio de contraseña', () => {
     expect(validatePasswordChange({}).error).toBe('Todos los campos son obligatorios');
-    expect(validatePasswordChange({ currentPassword: 'a', newPassword: 'b', confirmPassword: 'b' }).error).toBe('La nueva contraseña debe tener al menos 6 caracteres');
-    expect(validatePasswordChange({ currentPassword: 'a', newPassword: 'bbbbbb', confirmPassword: 'cccccc' }).error).toBe('La confirmación no coincide con la nueva contraseña');
-    expect(validatePasswordChange({ currentPassword: 'bbbbbb', newPassword: 'bbbbbb', confirmPassword: 'bbbbbb' }).error).toBe('La nueva contraseña no puede ser igual a la actual');
-    expect(validatePasswordChange({ currentPassword: 'aaaaaa', newPassword: 'bbbbbb', confirmPassword: 'bbbbbb' }).ok).toBe(true);
+    expect(validatePasswordChange({ currentPassword: 'a', newPassword: 'b', confirmPassword: 'b' }).error).toBe('La nueva contraseña debe tener al menos 8 caracteres');
+    expect(validatePasswordChange({ currentPassword: 'a', newPassword: 'bbbbbbbb', confirmPassword: 'cccccccc' }).error).toBe('La confirmación no coincide con la nueva contraseña');
+    expect(validatePasswordChange({ currentPassword: 'bbbbbbbb', newPassword: 'bbbbbbbb', confirmPassword: 'bbbbbbbb' }).error).toBe('La nueva contraseña no puede ser igual a la actual');
+    expect(validatePasswordChange({ currentPassword: 'aaaaaa', newPassword: 'bbbbbbbb', confirmPassword: 'bbbbbbbb' }).ok).toBe(true);
   });
 });
 

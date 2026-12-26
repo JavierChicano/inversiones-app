@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
 import { CloseIcon, EyeIcon, EyeOffIcon } from '@/components/icons';
+import { MIN_PASSWORD_LENGTH } from '@/lib/validation/auth';
 
 function PasswordInput({ label, value, onChange, visible, onToggle, autoComplete, minLength }) {
   return (
@@ -150,7 +151,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
             visible={visible.next}
             onToggle={() => toggle('next')}
             autoComplete="new-password"
-            minLength={6}
+            minLength={MIN_PASSWORD_LENGTH}
           />
           <PasswordInput
             label="Confirmar nueva contraseña"
@@ -159,7 +160,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
             visible={visible.confirm}
             onToggle={() => toggle('confirm')}
             autoComplete="new-password"
-            minLength={6}
+            minLength={MIN_PASSWORD_LENGTH}
           />
 
           <div className="flex justify-end gap-2 pt-2">

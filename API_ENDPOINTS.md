@@ -7,7 +7,7 @@ Todas las rutas (salvo auth, cron y `/api/markets/holidays`) exigen `Authorizati
 | Método | Ruta | Descripción |
 | --- | --- | --- |
 | `POST` | `/api/auth/register` | Registro. Body `{ email, password, name? }`. Devuelve token y fija la cookie `auth_token`. `409` si el email existe. `403` si `REGISTRATION_DISABLED=true`. Cupo: 5 altas por hora e IP. |
-| `POST` | `/api/auth/login` | Login. Body `{ email, password }`. Migra hashes antiguos a scrypt de forma transparente. Cupo de contraseñas fallidas: 10 por email y 30 por IP cada 15 min. |
+| `POST` | `/api/auth/login` | Login. Body `{ email, password }`. Migra hashes antiguos a scrypt de forma transparente. Cupos de intentos cada 15 min: 10 por pareja IP + email (el que frena la fuerza bruta), 30 por IP y 100 por email sumando todas las IP. El intento se anota antes de comprobar la contraseña, así que una ráfaga simultánea no se salta el cupo; un acierto no cuenta y borra el historial de esa IP con ese email. |
 | `POST` | `/api/auth/logout` | Borra la cookie de sesión y revoca el token enviado (cabecera `Authorization` y/o cookie): deja de ser válido aunque exista una copia. |
 | `GET` / `POST` | `/api/auth/verify` | Verifica el token (cabecera o body `{ token }`) y devuelve el usuario (`id, email, name, currencyPreference, navbarMarkets`, igual que registro y login). El `GET`, si el token es válido y la cookie de sesión falta o es distinta, la vuelve a fijar con ese token. |
 | `POST` | `/api/auth/change-password` | Body `{ currentPassword, newPassword, confirmPassword }`. Invalida todos los tokens anteriores y devuelve `{ token }` nuevo (también renueva la cookie). Cupo: 5 contraseñas actuales incorrectas cada 15 min. |
@@ -39,7 +39,7 @@ Todas las rutas (salvo auth, cron y `/api/markets/holidays`) exigen `Authorizati
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| `GET` | `/api/assets` | Catálogo de assets conocidos. |
+| `GET` | `/api/assets` | Assets que el usuario ha operado (contado, staking o apalancado) o tiene en su watchlist. No devuelve los de otras cuentas. |
 | `GET` | `/api/assets/[ticker]` | Datos actuales de un asset (usado por el modal de venta para precargar el precio). |
 | `POST` | `/api/assets/refresh-user` | Refresca los precios de los activos del usuario, incluida su watchlist (botón "Actualizar"). Omite los assets inactivos (posiciones ya cerradas), salvo que estén en su watchlist o en una posición apalancada abierta. Cupo: 3 por minuto. Acciones y cripto se piden a Alpaca y el tipo de cambio a Twelve Data; lo que Alpaca no devuelva pasa al respaldo (Twelve Data y CoinGecko), y lo que no quepa en el cupo por minuto de Twelve Data vuelve como `deferred`/`deferredTickers`. |
 | `GET` | `/api/system/status` | Estado del suministro de precios: `{ priceFeed: { usingFallback, provider, since, reason, consecutiveFailures, lastSuccessAt } }`. `usingFallback` es `true` cuando Alpaca lleva al menos 3 refrescos seguidos fallando y 10 minutos desde el primero; `since` y `reason` dicen desde cuándo y por qué. Lo consulta la cabecera del panel para mostrar "Usando el sistema de respaldo". |

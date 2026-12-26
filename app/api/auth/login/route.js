@@ -4,7 +4,7 @@ import { generateToken } from '@/lib/auth/jwt';
 import { setAuthCookie } from '@/lib/auth/cookies';
 import { toPublicUser } from '@/lib/auth/publicUser';
 import { getClientIp } from '@/lib/auth/request';
-import { AUTH_LIMITS, checkLimits, clearAttempts, recordAttempt } from '@/lib/auth/limits';
+import { AUTH_LIMITS, clearAttempts, consumeLimits, refundAttempt } from '@/lib/auth/limits';
 import { jsonError, readJsonBody, validationError } from '@/lib/api/http';
 import { validateLogin } from '@/lib/validation/auth';
 
@@ -15,22 +15,30 @@ export async function POST(request) {
 
     const { email, password } = validation.data;
 
-    // Cupo de contraseñas fallidas por email y por IP (frena la fuerza bruta)
-    const attemptLimits = [
-      [`login:${email}`, AUTH_LIMITS.loginEmail],
-      [`login-ip:${getClientIp(request)}`, AUTH_LIMITS.loginIp],
+    // El intento se anota ANTES de comprobar la contraseña (ver consumeLimits): si se anotara
+    // después, una ráfaga de peticiones simultáneas probaría decenas de contraseñas con el
+    // contador todavía a cero.
+    //  - IP + email: el cupo estricto. Bloquea a quien prueba contraseñas, no al dueño de la
+    //    cuenta, que entra desde otra IP.
+    //  - IP y email por separado: topes generales, mucho más holgados.
+    const ip = getClientIp(request);
+    const pairKey = `login-pair:${ip} ${email}`;
+    const generalLimits = [
+      [`login-ip:${ip}`, AUTH_LIMITS.loginIp],
+      [`login-email:${email}`, AUTH_LIMITS.loginEmail],
     ];
-    const blocked = await checkLimits(attemptLimits);
+    const blocked = await consumeLimits([[pairKey, AUTH_LIMITS.loginEmailIp], ...generalLimits]);
     if (blocked) return blocked;
 
     const user = await validateUserCredentials(email, password);
 
     if (!user) {
-      await recordAttempt(attemptLimits);
       return jsonError('Credenciales inválidas', 401);
     }
 
-    await clearAttempts([`login:${email}`]);
+    // Un acierto no cuenta como intento: se olvida el historial de esta IP con este email y se
+    // devuelve la unidad a los topes generales.
+    await Promise.all([clearAttempts([pairKey]), refundAttempt(generalLimits)]);
 
     const token = generateToken({ userId: user.id, email: user.email, name: user.name }, '7d');
 

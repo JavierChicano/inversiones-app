@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/request';
 import { generateToken } from '@/lib/auth/jwt';
 import { setAuthCookie } from '@/lib/auth/cookies';
-import { AUTH_LIMITS, checkLimits, clearAttempts, recordAttempt } from '@/lib/auth/limits';
+import { AUTH_LIMITS, clearAttempts, consumeLimits } from '@/lib/auth/limits';
 import { changeUserPassword, findUserById, verifyUserPassword } from '@/lib/repository/user.repository';
 import { jsonError, readJsonBody, validationError } from '@/lib/api/http';
 import { validatePasswordChange } from '@/lib/validation/auth';
@@ -21,15 +21,14 @@ export async function POST(request) {
     const validation = validatePasswordChange((await readJsonBody(request)) || {});
     if (!validation.ok) return validationError(validation);
 
-    const attemptLimit = [[`password:${auth.userId}`, AUTH_LIMITS.passwordChange]];
-    const blocked = await checkLimits(attemptLimit);
+    // El intento se anota antes de verificar (ver consumeLimits); un acierto lo borra más abajo
+    const blocked = await consumeLimits([[`password:${auth.userId}`, AUTH_LIMITS.passwordChange]]);
     if (blocked) return blocked;
 
     const { currentPassword, newPassword } = validation.data;
 
     const isCurrentPasswordValid = await verifyUserPassword(auth.userId, currentPassword);
     if (!isCurrentPasswordValid) {
-      await recordAttempt(attemptLimit);
       return jsonError('La contraseña actual es incorrecta', 401);
     }
 

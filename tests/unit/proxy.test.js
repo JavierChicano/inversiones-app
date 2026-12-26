@@ -2,20 +2,31 @@ import { describe, expect, test } from 'bun:test';
 import { NextRequest } from 'next/server';
 import { config, proxy } from '@/proxy';
 import { generateToken } from '@/lib/auth/jwt';
+import { buildContentSecurityPolicy } from '@/lib/security/csp';
+
+function request(path, cookie) {
+  return new NextRequest(`http://localhost:3000${path}`, cookie ? { headers: { cookie } } : undefined);
+}
 
 function dashboardRequest(cookie) {
-  return new NextRequest('http://localhost:3000/dashboard/transactions', cookie ? { headers: { cookie } } : undefined);
+  return request('/dashboard/transactions', cookie);
 }
 
 describe('proxy (protección de /dashboard)', () => {
-  test('solo aplica a /dashboard', () => {
-    expect(config.matcher).toEqual(['/dashboard/:path*']);
+  test('se ejecuta en las páginas, no en la API ni en los estáticos', () => {
+    expect(config.matcher).toEqual(['/((?!api|_next/static|_next/image|favicon.ico).*)']);
+
+    const matches = (path) => new RegExp(`^${config.matcher[0]}$`).test(path);
+    expect(['/', '/dashboard', '/dashboard/transactions', '/no-existe'].every(matches)).toBe(true);
+    expect(['/api/transactions', '/_next/static/chunks/a.js', '/_next/image', '/favicon.ico'].some(matches)).toBe(false);
   });
 
   test('sin cookie redirige al inicio', () => {
-    const response = proxy(dashboardRequest());
-    expect(response.status).toBe(307);
-    expect(response.headers.get('location')).toBe('http://localhost:3000/');
+    for (const path of ['/dashboard', '/dashboard/transactions']) {
+      const response = proxy(request(path));
+      expect(response.status).toBe(307);
+      expect(response.headers.get('location')).toBe('http://localhost:3000/');
+    }
   });
 
   test('con token inválido redirige y borra la cookie', () => {
@@ -35,5 +46,55 @@ describe('proxy (protección de /dashboard)', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('x-middleware-next')).toBe('1');
     expect(response.headers.get('set-cookie')).toBeNull();
+  });
+
+  test('las páginas públicas no piden sesión', () => {
+    const response = proxy(request('/'));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+  });
+});
+
+describe('proxy (Content-Security-Policy)', () => {
+  const nonceOf = (response) => /'nonce-([^']+)'/.exec(response.headers.get('content-security-policy'))?.[1];
+
+  test('cada respuesta lleva la política con un nonce distinto', () => {
+    const token = generateToken({ userId: 'u1' });
+    const home = proxy(request('/'));
+    const dashboard = proxy(dashboardRequest(`auth_token=${token}`));
+
+    expect(nonceOf(home)).toBeTruthy();
+    expect(nonceOf(dashboard)).toBeTruthy();
+    expect(nonceOf(home)).not.toBe(nonceOf(dashboard));
+  });
+
+  test('el nonce llega también a la petición, que es de donde lo lee Next.js al renderizar', () => {
+    const response = proxy(request('/'));
+    const nonce = nonceOf(response);
+
+    // NextResponse.next({ request: { headers } }) reenvía las cabeceras con este prefijo
+    expect(response.headers.get('x-middleware-request-x-nonce')).toBe(nonce);
+    expect(response.headers.get('x-middleware-request-content-security-policy')).toContain(`'nonce-${nonce}'`);
+  });
+
+  test('en producción no se permiten scripts en línea ni eval, ni conexiones a otros orígenes', () => {
+    const policy = buildContentSecurityPolicy('abc', { isDev: false });
+    const directive = (name) => policy.split('; ').find((part) => part.startsWith(`${name} `));
+
+    expect(directive('script-src')).toBe("script-src 'self' 'nonce-abc' 'strict-dynamic'");
+    expect(directive('connect-src')).toBe("connect-src 'self'");
+    expect(directive('default-src')).toBe("default-src 'self'");
+    expect(policy).toContain("object-src 'none'");
+    expect(policy).toContain("base-uri 'self'");
+    expect(policy).toContain("form-action 'self'");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(policy).toContain('upgrade-insecure-requests');
+  });
+
+  test('en desarrollo se añade lo que necesitan React y la recarga en caliente', () => {
+    const policy = buildContentSecurityPolicy('abc', { isDev: true });
+    expect(policy).toContain("'unsafe-eval'");
+    expect(policy).toContain('ws:');
+    expect(policy).not.toContain('upgrade-insecure-requests');
   });
 });
