@@ -86,6 +86,16 @@ Todas las rutas (salvo auth, cron y `/api/markets/holidays`) exigen `Authorizati
 | `PATCH` / `DELETE` | `/api/reports/[id]` | `PATCH` actualiza `notes`. |
 | `GET` | `/api/reports/[id]/view` | Devuelve el HTML con CSP restrictiva. Acepta el token por cabecera o por la cookie `auth_token`. |
 
+## Simulación IA (solo la cuenta de `SIMULATION_OWNER_EMAIL`)
+
+Para cualquier otra cuenta estas rutas responden `404`, como si no existieran; sin sesión, `401`.
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| `GET` | `/api/simulation` | Estado completo: `phase` (ventana `open` o semana `running`, con sus sesiones, `lockAt` y `closeAt`), `rounds` (cada semana con sus respuestas, apuestas, precios de entrada, máximo, mínimo y cierre, y resultados: si la orden de entrada se ejecutó, si la cerró el stop o el objetivo, qué parte venía de la semana anterior y qué parte se mantiene), `standings`, las referencias `benchmark` (S&P 500) y `owner` (la cartera real de la cuenta, en % sobre el mismo capital), `curve` (capital de todos tras cada semana) y, con la ventana abierta, `prompts` (el de cada modelo, con su historial y sus posiciones abiertas). Si una ronda empezada no está liquidada, pide a Alpaca las barras diarias de la semana (como mucho cada 10 minutos) y la liquida cuando la semana ha cerrado; si el orden de las órdenes de una apuesta dentro de un día decide su resultado, pide también las barras de un minuto de esa sesión (una vez). `priceWarning` avisa si alguna de esas peticiones falla. |
+| `POST` | `/api/simulation/entries` | Body `{ model: chatgpt\|claude\|gemini\|grok, response }`: el texto del chat con su bloque JSON (`modelo`, `esfuerzo` opcional y `apuestas`, cada una con `entrada`, `objetivo` y `stop` opcionales). Valida el formato (el orden de esos tres precios, al menos una apuesta, sin límite de activos más que un tope técnico de 50; pesos que suman 100, dirección, convicción) y que Alpaca conozca cada activo; `400` con `errors` (todos los fallos a la vez). Crea la ronda de la semana si no existía. `409` si ese modelo ya tiene respuesta o la semana ya está en curso. |
+| `DELETE` | `/api/simulation/entries/[id]` | Quita una respuesta mientras su ronda no ha empezado (`409` después). Si era la última, borra la ronda. |
+
 ## Cron jobs (`Authorization: Bearer <CRON_SECRET>`)
 
 Los lanza a su hora (UTC) el Worker de Cloudflare de `cloudflare/cron-worker`; en la ejecución de en punto, el snapshot va después del refresco de precios. El backup puede lanzarse además a mano desde GitHub Actions.

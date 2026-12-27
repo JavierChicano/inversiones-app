@@ -8,7 +8,8 @@ import { POST as login } from '@/app/api/auth/login/route';
 import { POST as logout } from '@/app/api/auth/logout/route';
 import { GET as verifyGet, POST as verifyPost } from '@/app/api/auth/verify/route';
 import { POST as changePassword } from '@/app/api/auth/change-password/route';
-import { verifyToken } from '@/lib/auth/jwt';
+import { generateToken, verifyToken } from '@/lib/auth/jwt';
+import { requireSimulationOwner } from '@/lib/auth/request';
 import { isLegacyHash } from '@/lib/auth/password';
 import { createTestUser, query, resetDatabase } from '../helpers/db.js';
 import { call, makeRequest, readJson } from '../helpers/http.js';
@@ -154,6 +155,57 @@ describe('/api/auth/verify', () => {
     const { user, authHeaders } = await createTestUser();
     await query('DELETE FROM users WHERE id = ?', [user.id]);
     expect((await call(verifyGet, '/api/auth/verify', { headers: authHeaders })).status).toBe(404);
+  });
+});
+
+describe('acceso a la simulación (SIMULATION_OWNER_EMAIL)', () => {
+  test('solo la cuenta de la simulación recibe `simulationAccess`', async () => {
+    const owner = await createTestUser({ email: 'owner@test.com', password: 'secret123' });
+    const other = await createTestUser({ email: 'other@test.com' });
+
+    const ownerVerify = await call(verifyGet, '/api/auth/verify', { headers: owner.authHeaders });
+    expect(ownerVerify.json.user.simulationAccess).toBe(true);
+
+    const ownerLogin = await call(login, '/api/auth/login', { method: 'POST', body: { email: 'owner@test.com', password: 'secret123' } });
+    expect(ownerLogin.json.user.simulationAccess).toBe(true);
+
+    // Al resto no se le envía ni el campo
+    const otherVerify = await call(verifyGet, '/api/auth/verify', { headers: other.authHeaders });
+    expect(otherVerify.status).toBe(200);
+    expect('simulationAccess' in otherVerify.json.user).toBe(false);
+  });
+
+  test('requireSimulationOwner: 401 sin sesión, 404 a otra cuenta y paso a la de la simulación', async () => {
+    const owner = await createTestUser({ email: 'owner@test.com' });
+    const other = await createTestUser({ email: 'other@test.com' });
+    const request = (headers) => makeRequest('/api/simulation', { headers });
+
+    const anonymous = await requireSimulationOwner(request());
+    expect(anonymous.error.status).toBe(401);
+
+    const forbidden = await requireSimulationOwner(request(other.authHeaders));
+    expect(forbidden.userId).toBeUndefined();
+    expect(forbidden.error.status).toBe(404);
+
+    const allowed = await requireSimulationOwner(request(owner.authHeaders));
+    expect(allowed.error).toBeUndefined();
+    expect(allowed.userId).toBe(owner.user.id);
+  });
+
+  test('un token de la cuenta de la simulación deja de valer al cerrar sesión', async () => {
+    const owner = await createTestUser({ email: 'owner@test.com' });
+    await logout(makeRequest('/api/auth/logout', { method: 'POST', headers: owner.authHeaders }));
+
+    const revoked = await requireSimulationOwner(makeRequest('/api/simulation', { headers: owner.authHeaders }));
+    expect(revoked.error.status).toBe(401);
+  });
+
+  test('el email del token no basta: cuenta el de la base de datos', async () => {
+    const other = await createTestUser({ email: 'other@test.com' });
+    const forged = generateToken({ userId: other.user.id, email: 'owner@test.com' });
+
+    const result = await requireSimulationOwner(makeRequest('/api/simulation', { headers: { Authorization: `Bearer ${forged}` } }));
+    expect(result.error.status).toBe(404);
   });
 });
 

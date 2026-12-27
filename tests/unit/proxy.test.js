@@ -22,7 +22,7 @@ describe('proxy (protección de /dashboard)', () => {
   });
 
   test('sin cookie redirige al inicio', () => {
-    for (const path of ['/dashboard', '/dashboard/transactions']) {
+    for (const path of ['/dashboard', '/dashboard/transactions', '/simulacion', '/simulacion/rondas']) {
       const response = proxy(request(path));
       expect(response.status).toBe(307);
       expect(response.headers.get('location')).toBe('http://localhost:3000/');
@@ -49,9 +49,19 @@ describe('proxy (protección de /dashboard)', () => {
   });
 
   test('las páginas públicas no piden sesión', () => {
-    const response = proxy(request('/'));
-    expect(response.status).toBe(200);
-    expect(response.headers.get('x-middleware-next')).toBe('1');
+    // '/simulacion-x' no es la sección privada: solo cuentan '/simulacion' y lo que cuelga de ella
+    for (const path of ['/', '/simulacion-x', '/dashboardx']) {
+      const response = proxy(request(path));
+      expect(response.status).toBe(200);
+      expect(response.headers.get('x-middleware-next')).toBe('1');
+    }
+  });
+
+  test('la simulación exige sesión como el panel (que sea de una sola cuenta lo decide su página)', () => {
+    expect(proxy(request('/simulacion', 'auth_token=not-a-token')).status).toBe(307);
+
+    const token = generateToken({ userId: 'u1' });
+    expect(proxy(request('/simulacion', `auth_token=${token}`)).headers.get('x-middleware-next')).toBe('1');
   });
 });
 

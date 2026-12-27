@@ -12,6 +12,7 @@ import {
   isIssuedBeforePasswordChange,
 } from '@/lib/auth/request';
 import { AUTH_COOKIE_NAME, clearAuthCookie, setAuthCookie } from '@/lib/auth/cookies';
+import { isSimulationOwner } from '@/lib/auth/simulationOwner';
 
 describe('password', () => {
   test('hash con scrypt y sal aleatoria', () => {
@@ -111,6 +112,36 @@ describe('request helpers', () => {
     process.env.CRON_SECRET = '';
     expect(isCronRequest(new Request('http://x', { headers: { Authorization: 'Bearer ' } }))).toBe(false);
     process.env.CRON_SECRET = previous;
+  });
+});
+
+describe('isSimulationOwner', () => {
+  test('solo la cuenta de SIMULATION_OWNER_EMAIL, sin distinguir mayúsculas ni espacios', () => {
+    expect(isSimulationOwner('owner@test.com')).toBe(true);
+    expect(isSimulationOwner(' Owner@Test.com ')).toBe(true);
+    expect(isSimulationOwner('other@test.com')).toBe(false);
+    expect(isSimulationOwner('owner@test.com.evil.com')).toBe(false);
+    expect(isSimulationOwner('')).toBe(false);
+    expect(isSimulationOwner(null)).toBe(false);
+    expect(isSimulationOwner(undefined)).toBe(false);
+  });
+
+  test('sin la variable de entorno nadie tiene acceso', () => {
+    const previous = process.env.SIMULATION_OWNER_EMAIL;
+
+    try {
+      for (const value of ['', '   ']) {
+        process.env.SIMULATION_OWNER_EMAIL = value;
+        expect(isSimulationOwner('owner@test.com')).toBe(false);
+        expect(isSimulationOwner(value)).toBe(false);
+      }
+
+      delete process.env.SIMULATION_OWNER_EMAIL;
+      expect(isSimulationOwner('owner@test.com')).toBe(false);
+      expect(isSimulationOwner(undefined)).toBe(false);
+    } finally {
+      process.env.SIMULATION_OWNER_EMAIL = previous;
+    }
   });
 });
 

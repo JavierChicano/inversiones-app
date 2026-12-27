@@ -8,6 +8,9 @@ import { hashPassword } from '@/lib/auth/password';
 
 const TABLES_IN_DELETE_ORDER = [
   'provider_status',
+  'simulation_prices',
+  'simulation_entries',
+  'simulation_rounds',
   'rate_limits',
   'revoked_tokens',
   'leveraged_positions',

@@ -20,6 +20,8 @@ process.env.TURSO_DATABASE_URL = `file:${dbPath}`;
 process.env.TURSO_AUTH_TOKEN = '';
 process.env.JWT_SECRET = 'test-secret-jwt';
 process.env.CRON_SECRET = 'test-cron-secret';
+// Cuenta con acceso a la simulación (Bun carga el .env del proyecto: sin esto valdría la real)
+process.env.SIMULATION_OWNER_EMAIL = 'owner@test.com';
 process.env.TWELVE_DATA_API_KEY = 'test-twelve-data-key';
 // Bun carga el .env del proyecto: sin esto los tests llamarían a Alpaca con las claves reales.
 // Por defecto queda sin configurar (los precios salen del respaldo); los tests de Alpaca ponen las suyas.

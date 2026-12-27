@@ -30,6 +30,7 @@ Variables de entorno:
 | `TWELVE_DATA_API_KEY` | Tipo de cambio EUR/USD y respaldo de acciones |
 | `TWELVE_DATA_CREDITS_PER_MINUTE` | Opcional. Créditos por minuto del plan de Twelve Data (por defecto 8, el plan gratuito) |
 | `REGISTRATION_DISABLED` | Opcional. Con `true` no se admiten cuentas nuevas |
+| `SIMULATION_OWNER_EMAIL` | Opcional. Email de la única cuenta que ve «Simulación IA» (`/simulacion`). Sin ella, la sección no existe para nadie |
 | `COINGECKO_API_URL` | Opcional, por defecto la API pública de CoinGecko (respaldo de cripto y nombre al dar de alta una) |
 | `CRON_SECRET` | Autoriza las llamadas de los cron jobs (el mismo valor va como secreto en el Worker de Cloudflare y en GitHub) |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Backups en Cloudflare R2 (ver `scripts/db/README.md`) |
@@ -72,6 +73,7 @@ lib/auth/           JWT, cookies, contraseñas y extracción del usuario de la p
 lib/db/             Cliente, esquema Drizzle y generador de dumps
 lib/repository/     Acceso a datos por entidad
 lib/services/       Proveedores de precios, refresco de assets, festivos oficiales, backups
+lib/simulation/     «Simulación IA»: reglas, calendario semanal, lectura de respuestas, resultados y prompt
 lib/utils/          Cálculo puro: cartera, divisas, aportaciones, mercado, formateo
 lib/validation/     Validadores de entrada compartidos por las rutas
 drizzle/            Migraciones SQL (una carpeta por migración)
@@ -84,5 +86,6 @@ tests/              Suite de tests (bun test)
 - Todas las operaciones se guardan en **USD**; el EUR se obtiene con el tipo `EURUSD` de la tabla `assets`.
 - Las ventas consumen lotes por **menor coste primero** (a igual precio, el más antiguo) y prorratean las comisiones de compra. El mismo motor (`lib/utils/portfolio.js`) alimenta el dashboard, el análisis de posiciones cerradas y los snapshots del cron, así que los tres son coherentes.
 - Las posiciones apalancadas (`lib/utils/leverage.js`) no entran en la cartera al contado: exposición = garantía × multiplicador, cantidad = exposición / precio de entrada, P&L bruto según dirección (largo/corto), comisiones = apertura + cierre + swap × noches, ROI neto sobre la garantía y precio de liquidación al 50 % de la garantía. Una liquidación fija la pérdida bruta en ese 50 %.
+- «Simulación IA» (`lib/simulation/`) es independiente de la cartera: cada modelo empieza con 1.000 $ ficticios e invierte cada semana lo que tenga. Lo nuevo se compra en la apertura de la primera sesión de la semana o, si el modelo fija un precio de entrada, cuando el mercado llega a él (si no llega, ese dinero no se invierte); el stop y el objetivo se ejecutan (se vende a ese precio y el dinero queda sin invertir hasta la semana siguiente). Al cierre de la última sesión se vende lo que el modelo no repite la semana siguiente: lo que repite en la misma dirección sigue abierto, sin comisiones y con su precio de cierre. La comisión se paga sobre lo que de verdad se compra o se vende. Se compara con el S&P 500 y con la cartera real de la cuenta (su rendimiento de cada semana, en %, aplicado a los mismos 1.000 $; `lib/simulation/owner.js`). Los precios salen de las barras diarias de Alpaca; cuando el resultado de una apuesta depende del orden en que se alcanzaron dos precios el mismo día (su stop y su objetivo, o su objetivo el día en que entra), se pide además el detalle por minutos de esa sesión y se guarda con ellas. Todo lo demás (porcentajes, capital, clasificación, curva) se calcula al leer.
 - `exchangeRate` en cambios de divisa es siempre "unidades de la divisa destino por 1 unidad de la divisa origen".
 - El refresco de precios nunca sobrescribe un precio con `0`: si un proveedor falla, se conserva el valor anterior.

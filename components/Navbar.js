@@ -40,6 +40,8 @@ export default function Navbar() {
   const menuRef = useRef(null);
 
   const inDashboard = pathname?.startsWith('/dashboard') ?? false;
+  // La simulación usa el mismo ancho que el panel, para que la barra no se mueva al pasar de uno a otra
+  const isWide = inDashboard || pathname === '/simulacion';
 
   // Cerrar el menú al pulsar fuera o con Escape
   useEffect(() => {
@@ -87,7 +89,7 @@ export default function Navbar() {
     >
       <div
         className={`mx-auto flex h-16 items-center gap-2 sm:gap-5 ${
-          inDashboard ? 'max-w-480 px-4 sm:px-6 lg:px-8' : 'max-w-400 px-6 sm:px-8 lg:px-10'
+          isWide ? 'max-w-480 px-4 sm:px-6 lg:px-8' : 'max-w-400 px-6 sm:px-8 lg:px-10'
         }`}
       >
         <Link
@@ -169,6 +171,12 @@ export default function Navbar() {
                       >
                         Mercados de la barra
                       </DashboardLink>
+                      {/* Solo en la cuenta de la simulación (el servidor manda `simulationAccess`) */}
+                      {user?.simulationAccess === true && (
+                        <DashboardLink href="/simulacion" role="menuitem" onClick={closeMenu} className={MENU_ITEM}>
+                          Simulación IA
+                        </DashboardLink>
+                      )}
                     </div>
 
                     <div className="border-t border-zinc-800/80 py-1.5">
