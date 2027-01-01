@@ -71,7 +71,7 @@ export async function GET(request) {
     const totalCryptoUsdValue = sum(ownedByTicker, (item) => item.usdValue);
     const estimates = open.map((item) => yieldByPeriod(item.amount * item.currentPrice, item.apy));
     // Toda la cartera, también las acciones, con la misma valoración que Vista general
-    const { totalCurrentValue: portfolioUsdValue } = summarizeOpenPositions(buildPortfolio(transactions), {
+    const { totalCurrentValue: portfolioUsdValue } = summarizeOpenPositions(buildPortfolio(transactions, events), {
       priceMap: Object.fromEntries(allAssets.map((asset) => [asset.ticker, asset.currentPrice])),
       now,
     });

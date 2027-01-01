@@ -6,6 +6,7 @@ import { jsonError } from '@/lib/api/http';
 import { buildPortfolio, summarizeClosedPositions } from '@/lib/utils/portfolio';
 import { DEFAULT_EUR_USD_RATE } from '@/lib/utils/currencyExchangeMetrics';
 import { findLeveragedPositionsByUser } from '@/lib/repository/leverage.repository';
+import { findStakingEventsByUser } from '@/lib/repository/staking.repository';
 import { enrichLeveragedPositions, mergeLeveragedIntoClosedAnalysis } from '@/lib/utils/leverage';
 
 const FX_TICKER = 'EURUSD';
@@ -20,9 +21,10 @@ export async function GET(request) {
     const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
-    const [transactions, leveragedRows] = await Promise.all([
+    const [transactions, leveragedRows, stakingEvents] = await Promise.all([
       findAllUserTransactions(auth.userId),
       findLeveragedPositionsByUser(auth.userId, { status: 'CLOSED' }),
+      findStakingEventsByUser(auth.userId),
     ]);
     const tickers = [
       ...new Set([...transactions.map((tx) => tx.assetTicker), ...leveragedRows.map((row) => row.assetTicker)]),
@@ -39,7 +41,7 @@ export async function GET(request) {
     const usdEurRate = 1 / eurUsdRate;
     const toEur = (value) => value * usdEurRate;
 
-    const portfolio = buildPortfolio(transactions);
+    const portfolio = buildPortfolio(transactions, stakingEvents);
     const spotAnalysis = summarizeClosedPositions(portfolio, { typeMap });
 
     // Los cierres apalancados (CFD) entran en el mismo análisis: garantía como invertido, P&L neto como resultado

@@ -52,17 +52,26 @@ const barsUntil = (lastDate) => (url) => {
   };
 };
 
+/** Dividendos de la semana que Alpaca conoce: [símbolo, fecha en que ya cotiza sin él, importe por acción] */
+const dividendsOf = (list) => (url) => {
+  const symbols = new URL(url).searchParams.get('symbols').split(',');
+  const found = list.filter(([symbol]) => symbols.includes(symbol)).map(([symbol, ex_date, rate]) => ({ symbol, ex_date, rate, special: false }));
+  return { corporate_actions: found.length > 0 ? { cash_dividends: found } : {}, next_page_token: null };
+};
+
 let fetchMock;
-const mockAlpaca = (lastBarDate = '2026-12-31') => {
+const mockAlpaca = (lastBarDate = '2026-12-31', { dividends = [], dividendsFail = false } = {}) => {
   fetchMock?.restore();
   fetchMock = installFetchMock([
     { match: /\/v2\/stocks\/snapshots/, response: snapshots },
     { match: /\/v2\/stocks\/bars/, response: barsUntil(lastBarDate) },
+    dividendsFail ? { match: /\/v1\/corporate-actions/, status: 500, response: {} } : { match: /\/v1\/corporate-actions/, response: dividendsOf(dividends) },
     { match: /api\.twelvedata\.com\/etfs/, response: etfCatalog },
   ]);
   return fetchMock;
 };
 const barCalls = () => fetchMock.calls.filter((item) => item.url.includes('/v2/stocks/bars'));
+const dividendCalls = () => fetchMock.calls.filter((item) => item.url.includes('/v1/corporate-actions'));
 
 beforeEach(async () => {
   await resetDatabase();
@@ -134,7 +143,7 @@ describe('importar la respuesta de un modelo', () => {
     expect(round).toMatchObject({ user_id: user.id, week_start: '2026-12-28', commission_rate: 0.0025, settled_at: null, prices_updated_at: null });
 
     const [entry] = await query('SELECT * FROM simulation_entries');
-    expect(entry).toMatchObject({ round_id: round.id, model: 'claude', model_version: 'Modelo de prueba 1.0', model_effort: 'alto', prompt_version: 'v4', response: NVDA_AND_TSLA });
+    expect(entry).toMatchObject({ round_id: round.id, model: 'claude', model_version: 'Modelo de prueba 1.0', model_effort: 'alto', chosen_model: null, notes: null, prompt_version: 'v5', response: NVDA_AND_TSLA });
     expect(Number(entry.imported_at)).toBe(SATURDAY / 1000);
     expect(JSON.parse(entry.bets)).toEqual([
       { ticker: 'NVDA', direction: 'LONG', weight: 60, conviction: 6, entryLimit: null, target: 195, stop: 176, thesis: 'Tesis de NVDA', assetType: 'STOCK' },
@@ -181,6 +190,34 @@ describe('importar la respuesta de un modelo', () => {
 
     expect(await query('SELECT * FROM simulation_rounds')).toHaveLength(1);
     expect((await query('SELECT model FROM simulation_entries ORDER BY id')).map((row) => row.model)).toEqual(['claude', 'grok', 'gemini']);
+  });
+
+  test('guarda las notas del modelo y el modelo que se eligió, y la semana siguiente se las devuelve', async () => {
+    setSystemTime(new Date(SATURDAY));
+    const owner = await createTestUser({ email: OWNER_EMAIL });
+    mockAlpaca();
+    const withNotes = `\`\`\`json\n${JSON.stringify({ modelo: 'Modelo 2', esfuerzo: null, notas: 'Mis stops saltan por ruido: los pongo más lejos.', apuestas: [bet('NVDA', 'LARGO', 100)] })}\n\`\`\``;
+
+    const created = await call(importEntry, '/api/simulation/entries', { method: 'POST', headers: owner.authHeaders, body: { model: 'claude', response: withNotes, chosenModel: '  Modelo 2 ·  razonamiento   alto ' } });
+    expect(created.status).toBe(201);
+    // Sin el campo, no se inventa nada; y un valor que no es texto se ignora
+    await call(importEntry, '/api/simulation/entries', { method: 'POST', headers: owner.authHeaders, body: { model: 'grok', response: NVDA_AND_TSLA, chosenModel: 42 } });
+
+    const rows = await query('SELECT model, notes, chosen_model FROM simulation_entries ORDER BY id');
+    expect(rows).toEqual([
+      { model: 'claude', notes: 'Mis stops saltan por ruido: los pongo más lejos.', chosen_model: 'Modelo 2 · razonamiento alto' },
+      { model: 'grok', notes: null, chosen_model: null },
+    ]);
+
+    const open = await call(getSimulation, '/api/simulation', { headers: owner.authHeaders });
+    expect(open.json.rounds[0].entries[0]).toMatchObject({ model: 'claude', chosenModel: 'Modelo 2 · razonamiento alto', notes: 'Mis stops saltan por ruido: los pongo más lejos.' });
+    expect(open.json.rounds[0].entries[1]).toMatchObject({ model: 'grok', chosenModel: null, notes: null });
+
+    // Liquidada la semana, el prompt de la siguiente lleva su nota; el de otro modelo, no
+    const settled = await getSimulationState(owner.user.id, { now: AFTER_CLOSE });
+    expect(settled.prompts.claude).toContain('TUS NOTAS\nLo que te dejaste escrito en semanas anteriores:\n- 2026-12-28: «Mis stops saltan por ruido: los pongo más lejos.»');
+    expect(settled.prompts.grok).toContain('TUS NOTAS\nTodavía no te has dejado ninguna nota.');
+    expect(settled.prompts.grok).not.toContain('Mis stops');
   });
 
   test('rechaza un modelo desconocido, un activo que Alpaca no tiene y un formato incorrecto', async () => {
@@ -375,7 +412,8 @@ describe('precios de la semana y liquidación', () => {
 
     // Ya está abierta la ventana de la semana siguiente y el prompt lleva el resultado
     expect(state.phase).toMatchObject({ type: 'open', weekStart: '2027-01-04' });
-    expect(state.prompts.claude).toContain('2026-12-28,NVDA,LARGO,60,6,,180.00,200.00,179.00,195.00,195.00,objetivo,195.00,176.00,no,');
+    expect(state.prompts.claude).toContain('- NVDA · LARGO · peso 60 · convicción 6\n  Tu tesis: «Tesis de NVDA»\n  Órdenes: stop 176.00 · objetivo 195.00\n  Entraste el lunes 28 a 180.00. Saliste el martes 29 a 195.00 por el objetivo.');
+    expect(state.prompts.claude).toMatch(/neto \(\+8\.33 % antes de comisiones\)\. Sin esa orden habría acabado la semana en \+8\.33 %, también antes de comisiones\./);
     // Y lo que tiene abierto, por si quiere mantenerlo: NVDA ya se vendió en su objetivo
     expect(state.prompts.claude).toMatch(/ticker,direccion,precio_cierre,valor,peso_actual\nTSLA,CORTO,376\.00,\d+\.\d\d,\d\d\.\d\d\n```/);
     expect(state.curve.map((point) => point.number)).toEqual([0, 1]);
@@ -415,6 +453,69 @@ describe('precios de la semana y liquidación', () => {
     expect(settled.owner.capital).toBeCloseTo(1020, 8);
     // La cartera real no entra en lo que lee ningún modelo
     expect(settled.prompts.claude).not.toMatch(/cartera real|20\.?[024]00/);
+  });
+
+  test('guarda los dividendos de la semana con sus sesiones: el largo los cobra, el corto los paga y el índice también', async () => {
+    const { user } = await createTestUser({ email: OWNER_EMAIL });
+    mockAlpaca();
+    await importModelResponse(user.id, { model: 'claude', response: answer([bet('NVDA', 'LARGO', 60), bet('TSLA', 'CORTO', 40)]) }, { now: SATURDAY });
+    const without = (await getSimulationState(user.id, { now: AFTER_CLOSE })).rounds[0];
+    expect(dividendCalls()).toHaveLength(1);
+    const params = new URL(dividendCalls()[0].url).searchParams;
+    expect(params.get('symbols').split(',').sort()).toEqual(['NVDA', 'SPY', 'TSLA']);
+    expect(Object.fromEntries(params)).toMatchObject({ types: 'cash_dividend', start: '2026-12-28', end: '2026-12-31' });
+
+    // La misma semana con repartos: NVDA y TSLA el martes 29, el SPY el miércoles 30
+    await resetDatabase();
+    const again = await createTestUser({ email: OWNER_EMAIL });
+    mockAlpaca();
+    await importModelResponse(again.user.id, { model: 'claude', response: answer([bet('NVDA', 'LARGO', 60), bet('TSLA', 'CORTO', 40)]) }, { now: SATURDAY });
+    mockAlpaca('2026-12-31', { dividends: [['NVDA', '2026-12-29', 0.9], ['TSLA', '2026-12-29', 2], ['SPY', '2026-12-30', 1.4]] });
+    const state = await getSimulationState(again.user.id, { now: AFTER_CLOSE });
+    const [round] = state.rounds;
+    const [nvda, tsla] = round.entries[0].bets;
+
+    const [stored] = await query("SELECT bars FROM simulation_prices WHERE ticker = 'NVDA'");
+    expect(JSON.parse(stored.bars).map((session) => session.dv ?? 0)).toEqual([0, 0.9, 0, 0]);
+    expect((await query('SELECT dividends_at FROM simulation_rounds'))[0].dividends_at).toBe(AFTER_CLOSE / 1000);
+
+    // NVDA entra a 180: 0,90 $ por acción son medio punto, casi entero tras la comisión de compra
+    expect(nvda.dividendPct).toBeCloseTo((0.9 / 180 / 1.0025) * 100, 8);
+    expect(nvda.netPct - without.entries[0].bets[0].netPct).toBeCloseTo(nvda.dividendPct, 8);
+    // TSLA está en corto a 400: paga los 2 $
+    expect(tsla.dividendPct).toBeCloseTo(-0.5, 8);
+    expect(tsla.netPct - without.entries[0].bets[1].netPct).toBeCloseTo(-0.5, 8);
+    // El índice, que entra el lunes a 700, cobra 1,40 $
+    expect(round.benchmark.pct - without.benchmark.pct).toBeCloseTo(0.2, 8);
+
+    // Liquidada y con sus dividendos, ya no se vuelve a preguntar
+    await getSimulationState(again.user.id, { now: AFTER_CLOSE + 24 * 3600_000 });
+    expect(dividendCalls()).toHaveLength(1);
+  });
+
+  test('si los dividendos no se pueden consultar, la ronda se liquida igual y se piden al volver a abrir la página', async () => {
+    const { user } = await createTestUser({ email: OWNER_EMAIL });
+    mockAlpaca();
+    await importModelResponse(user.id, { model: 'claude', response: answer([bet('NVDA', 'LARGO', 100)]) }, { now: SATURDAY });
+
+    mockAlpaca('2026-12-31', { dividendsFail: true });
+    const first = await getSimulationState(user.id, { now: AFTER_CLOSE });
+    expect(first.rounds[0].status).toBe('settled');
+    expect(first.priceWarning).toBeNull();
+    expect(first.rounds[0].entries[0].bets[0].dividendPct).toBe(0);
+    expect((await query('SELECT dividends_at FROM simulation_rounds'))[0].dividends_at).toBeNull();
+
+    // Al día siguiente Alpaca responde: se añaden a las sesiones guardadas, sin volver a pedir las barras
+    mockAlpaca('2026-12-31', { dividends: [['NVDA', '2026-12-30', 0.9]] });
+    const later = await getSimulationState(user.id, { now: AFTER_CLOSE + 24 * 3600_000 });
+    expect(barCalls()).toHaveLength(0);
+    expect(dividendCalls()).toHaveLength(1);
+    expect(later.rounds[0].entries[0].bets[0].dividendPct).toBeGreaterThan(0.49);
+    const [stored] = await query("SELECT bars FROM simulation_prices WHERE ticker = 'NVDA'");
+    expect(JSON.parse(stored.bars)[2]).toMatchObject({ d: '2026-12-30', dv: 0.9 });
+
+    await getSimulationState(user.id, { now: AFTER_CLOSE + 48 * 3600_000 });
+    expect(dividendCalls()).toHaveLength(1);
   });
 
   test('si stop y objetivo se alcanzan el mismo día, pide los minutos de esa sesión y resuelve el orden', async () => {

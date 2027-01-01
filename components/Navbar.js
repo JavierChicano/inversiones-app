@@ -10,8 +10,13 @@ import BrandMark from './BrandMark';
 import DashboardLink from './DashboardLink';
 import MarketStrip from './markets/MarketStrip';
 
-const PILL =
-  'inline-flex h-9 items-center gap-2 rounded-full border border-zinc-700/80 px-4 text-sm font-medium text-zinc-100 outline-none transition-colors hover:border-zinc-500 hover:bg-white/5 focus-visible:ring-1 focus-visible:ring-zinc-400';
+// Sin `display`: lo pone cada uso (`inline-flex`, o `hidden sm:inline-flex`). Con un `inline-flex` aquí,
+// `hidden` no ocultaría nada: en el CSS generado va antes y pierde.
+// `whitespace-nowrap`: el bloque de la derecha puede encoger (reparte el hueco con la marca), pero
+// nunca por debajo de lo que ocupan sus botones en una línea.
+const PILL_SHAPE =
+  'h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-zinc-400';
+const PILL = `${PILL_SHAPE} border-zinc-700/80 text-zinc-100 hover:border-zinc-500 hover:bg-white/5`;
 const MENU_ITEM =
   'block w-full px-4 py-2.5 text-left text-sm text-zinc-200 outline-none transition-colors hover:bg-white/5 focus-visible:bg-white/5';
 
@@ -40,8 +45,11 @@ export default function Navbar() {
   const menuRef = useRef(null);
 
   const inDashboard = pathname?.startsWith('/dashboard') ?? false;
+  const inSimulation = pathname === '/simulacion';
   // La simulación usa el mismo ancho que el panel, para que la barra no se mueva al pasar de uno a otra
-  const isWide = inDashboard || pathname === '/simulacion';
+  const isWide = inDashboard || inSimulation;
+  // Solo en la cuenta de la simulación (el servidor manda `simulationAccess`)
+  const hasSimulation = user?.simulationAccess === true;
 
   // Cerrar el menú al pulsar fuera o con Escape
   useEffect(() => {
@@ -92,17 +100,22 @@ export default function Navbar() {
           isWide ? 'max-w-480 px-4 sm:px-6 lg:px-8' : 'max-w-400 px-6 sm:px-8 lg:px-10'
         }`}
       >
-        <Link
-          href="/"
-          aria-label="TrackStocks, ir al inicio"
-          className="group flex shrink-0 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-1 focus-visible:ring-zinc-400"
-        >
-          <BrandMark className="h-8 w-8 transition-transform duration-700 ease-out group-hover:rotate-45" />
-          {/* En los móviles más estrechos (< 360 px) el nombre encoge para dejar sitio al resto */}
-          <span className="font-display text-[1.25rem] leading-none tracking-[-0.015em] text-zinc-50 min-[360px]:text-[1.4rem]">
-            TrackStocks
-          </span>
-        </Link>
+        {/* De md en adelante la marca y el acceso ocupan el mismo ancho (`flex-1` los dos): así los
+            mercados quedan en el centro de la pantalla y no en el centro del hueco que sobra entre
+            ambos, que se desplaza según lo que ocupen los botones de la derecha */}
+        <div className="flex shrink-0 md:flex-1">
+          <Link
+            href="/"
+            aria-label="TrackStocks, ir al inicio"
+            className="group flex shrink-0 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-1 focus-visible:ring-zinc-400"
+          >
+            <BrandMark className="h-8 w-8 transition-transform duration-700 ease-out group-hover:rotate-45" />
+            {/* En los móviles más estrechos (< 360 px) el nombre encoge para dejar sitio al resto */}
+            <span className="font-display text-[1.25rem] leading-none tracking-[-0.015em] text-zinc-50 min-[360px]:text-[1.4rem]">
+              TrackStocks
+            </span>
+          </Link>
+        </div>
 
         {isHydrated ? (
           <MarketStrip marketIds={user?.navbarMarkets ?? null} now={now} canCustomize={isAuthenticated} />
@@ -112,13 +125,24 @@ export default function Navbar() {
 
         {/* Hasta saber si hay sesión no se pinta el acceso: evita ver "Entrar" un instante */}
         <div
-          className={`flex shrink-0 items-center gap-2 transition-opacity duration-300 ${
+          className={`flex shrink-0 items-center gap-2 transition-opacity duration-300 md:flex-1 md:justify-end ${
             isHydrated ? 'opacity-100' : 'opacity-0'
           }`}
         >
           {isAuthenticated ? (
             <>
               {contextLink}
+
+              {/* Siempre en el mismo sitio, también dentro de la simulación: ahí va marcada */}
+              {hasSimulation && (
+                <DashboardLink
+                  href="/simulacion"
+                  aria-current={inSimulation ? 'page' : undefined}
+                  className={`${inSimulation ? `${PILL_SHAPE} sky-selected` : PILL} hidden md:inline-flex`}
+                >
+                  Simulación IA
+                </DashboardLink>
+              )}
 
               <div className="relative" ref={menuRef}>
                 <button
@@ -171,9 +195,9 @@ export default function Navbar() {
                       >
                         Mercados de la barra
                       </DashboardLink>
-                      {/* Solo en la cuenta de la simulación (el servidor manda `simulationAccess`) */}
-                      {user?.simulationAccess === true && (
-                        <DashboardLink href="/simulacion" role="menuitem" onClick={closeMenu} className={MENU_ITEM}>
+                      {/* Sin sitio en la barra (pantallas estrechas), el enlace a la simulación vive aquí */}
+                      {hasSimulation && (
+                        <DashboardLink href="/simulacion" role="menuitem" onClick={closeMenu} className={`${MENU_ITEM} md:hidden`}>
                           Simulación IA
                         </DashboardLink>
                       )}
@@ -197,7 +221,7 @@ export default function Navbar() {
               </div>
             </>
           ) : (
-            <button type="button" onClick={openAuthModal} className={PILL}>
+            <button type="button" onClick={openAuthModal} className={`${PILL} inline-flex`}>
               Entrar
             </button>
           )}

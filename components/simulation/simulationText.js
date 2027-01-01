@@ -36,6 +36,13 @@ export function formatMoment(iso) {
   return localMoment.format(new Date(iso));
 }
 
+const shortMoment = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/** Instante en la hora local de quien mira, en corto: "dom 27, 19:53" */
+export function formatShortMoment(iso) {
+  return shortMoment.format(new Date(iso));
+}
+
 const weightFormat = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
 
 /** Peso de una apuesta: "60 %", "12,5 %" (sin redondear a entero: con muchos activos hay decimales) */
@@ -65,6 +72,39 @@ export function modelLabel(entry) {
 export function carriedLabel(bet) {
   if (!(bet.carriedPct > 0)) return null;
   return bet.carriedPct >= 99.5 ? 'Mantenida' : 'Ampliada';
+}
+
+/**
+ * Cómo llamar al precio del que parte una apuesta. En lo que se mantiene no hubo compra esa semana:
+ * se parte del cierre de la anterior (que puede quedar fuera del rango de la semana, si el lunes
+ * abrió con hueco). En lo que se amplía, es la media de ese cierre y lo comprado.
+ */
+export function entryLabel(bet) {
+  if (!(bet.carriedPct > 0)) return 'Entrada';
+  return bet.carriedPct >= 99.5 ? 'Cierre anterior' : 'Precio medio';
+}
+
+/** ¿Cobró o pagó dividendos la apuesta? Por debajo de una centésima de punto no se enseña */
+export function hasDividend(bet) {
+  return Number.isFinite(bet.dividendPct) && Math.abs(bet.dividendPct) >= 0.005;
+}
+
+/**
+ * Comisiones de una semana o de toda la partida, en puntos: siempre restan, así que van con su
+ * signo menos y en gris, no en rojo (no son un mal resultado, son el coste de operar).
+ */
+export function formatFees(feesPct) {
+  return formatPoints(feesPct >= 0.005 ? -feesPct : 0);
+}
+
+/**
+ * Fondo de una celda del historial según su resultado: verde si sube y rojo si baja, más intenso
+ * cuanto mayor es el movimiento (tope en ±3 %). El cero no lleva color.
+ */
+export function heatColor(value) {
+  if (!Number.isFinite(value) || Math.abs(value) < 0.005) return undefined;
+  const alpha = Math.min(Math.abs(value) / 3, 1) * 0.36 + 0.06;
+  return `rgba(${value > 0 ? '16, 185, 129' : '239, 68, 68'}, ${alpha.toFixed(3)})`;
 }
 
 /** Orden que cerró una apuesta antes del final de la semana */

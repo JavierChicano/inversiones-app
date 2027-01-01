@@ -58,7 +58,9 @@ export default function MarketStrip({ marketIds, now, canCustomize }) {
   const openCount = rows.filter((row) => row.isOpen).length;
 
   return (
-    <div ref={rootRef} className="relative flex min-w-0 flex-1 justify-end md:justify-center">
+    // De md en adelante no crece: la marca y el acceso se reparten el hueco a partes iguales (Navbar)
+    // y el bloque queda en el centro de la pantalla. En móvil sigue pegado a la derecha.
+    <div ref={rootRef} className="relative flex min-w-0 flex-1 justify-end md:flex-initial md:justify-center">
       <button
         type="button"
         aria-expanded={isOpen}

@@ -47,6 +47,8 @@ export default function SimulationShell() {
   const [loadError, setLoadError] = useState(null);
   // Respuesta que se va a quitar: { entry, model }
   const [removing, setRemoving] = useState(null);
+  // Semana que se mira arriba (su lunes); null = la actual. La elige el selector o el historial
+  const [selectedWeek, setSelectedWeek] = useState(null);
 
   useEffect(() => {
     if (hasNoSession) logout();
@@ -74,12 +76,12 @@ export default function SimulationShell() {
   const markFresh = useRefreshOnReturn(load);
 
   /** @returns {Promise<{ ok: boolean, error?: string, errors?: string[] }>} */
-  const importResponse = async (model, text) => {
+  const importResponse = async (model, text, chosenModel = '') => {
     try {
       const response = await fetch('/api/simulation/entries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ model, response: text }),
+        body: JSON.stringify({ model, response: text, chosenModel }),
       });
 
       if (!response.ok) {
@@ -103,6 +105,12 @@ export default function SimulationShell() {
     await assertApiOk(response, 'No se pudo quitar la respuesta');
     await load();
     markFresh();
+  };
+
+  // Desde el historial: abrir arriba una semana pasada, con sus tesis y su recorrido de precio
+  const openWeek = (weekStart) => {
+    setSelectedWeek(weekStart);
+    document.getElementById('semana')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   if (hasNoSession) {
@@ -133,11 +141,17 @@ export default function SimulationShell() {
             {state.priceWarning && (
               <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">{state.priceWarning}</p>
             )}
-            <CurrentRound state={state} onImport={importResponse} onRemove={(entry, model) => setRemoving({ entry, model })} />
+            <CurrentRound
+              state={state}
+              selected={selectedWeek}
+              onSelect={setSelectedWeek}
+              onImport={importResponse}
+              onRemove={(entry, model) => setRemoving({ entry, model })}
+            />
             <Standings state={state} />
             {/* Con solo el punto de inicio todavía no hay curva que pintar */}
             {state.curve.length > 1 && <CapitalChart state={state} />}
-            <RoundHistory state={state} />
+            <RoundHistory state={state} onOpenWeek={openWeek} />
           </div>
         )}
       </main>

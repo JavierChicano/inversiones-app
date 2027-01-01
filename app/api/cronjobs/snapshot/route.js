@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { isCronRequest } from '@/lib/auth/request';
 import { findAllAssets, setAssetsActive } from '@/lib/repository/asset.repository';
 import { findAllTransactions } from '@/lib/repository/transaction.repository';
+import { findAllStakingEvents } from '@/lib/repository/staking.repository';
 import { findAllWatchlistTickers } from '@/lib/repository/watchlist.repository';
 import { findAllOpenLeveragedTickers } from '@/lib/repository/leverage.repository';
 import { findAllUserIds } from '@/lib/repository/user.repository';
@@ -38,8 +39,9 @@ export async function POST(request) {
     }
 
     const now = new Date();
-    const [allTransactions, watchlistTickers, leveragedTickers, allAssets, userIds] = await Promise.all([
+    const [allTransactions, allStakingEvents, watchlistTickers, leveragedTickers, allAssets, userIds] = await Promise.all([
       findAllTransactions(),
+      findAllStakingEvents(),
       findAllWatchlistTickers(),
       findAllOpenLeveragedTickers(),
       findAllAssets(),
@@ -53,9 +55,11 @@ export async function POST(request) {
       transactionsByUser.get(tx.userId).push(tx);
     }
 
+    const stakingEventsByUser = Map.groupBy(allStakingEvents, (event) => event.userId);
+
     const portfolioByUser = new Map();
     for (const [userId, userTransactions] of transactionsByUser) {
-      portfolioByUser.set(userId, buildPortfolio(userTransactions));
+      portfolioByUser.set(userId, buildPortfolio(userTransactions, stakingEventsByUser.get(userId)));
     }
 
     // 1. Estado de assets: siguen activos los que algún usuario tiene abiertos. Se decide usuario a

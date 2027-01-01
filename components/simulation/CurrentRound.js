@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { IMPORT_SPREAD_WARNING_HOURS, MAX_CHOSEN_MODEL_LENGTH } from '@/lib/simulation/rules';
 import { formatSignedPercent, formatUsd } from '@/lib/utils/formatters';
 import BetList from './BetList';
-import { CARD, formatMoment, formatWeekRange, formatWeekday, modelLabel, toneClass } from './simulationText';
+import { CARD, formatFees, formatMoment, formatPoints, formatShortMoment, formatWeekRange, formatWeekday, modelLabel, toneClass } from './simulationText';
 
 /** Punto de color + nombre del participante */
 export function ModelName({ model, className = '' }) {
@@ -40,9 +41,13 @@ export function CopyButton({ text, label, className = 'btn-secondary min-w-34 px
   );
 }
 
-/** Copiar el prompt, pegar la respuesta e importarla */
-function ImportForm({ model, prompt, onImport, onShowPrompt }) {
+/**
+ * Copiar el prompt, pegar la respuesta e importarla. «Modelo y modo» es lo que se eligió al
+ * preguntar: el modelo solo declara lo que cree ser. Se rellena con lo de la última vez.
+ */
+function ImportForm({ model, prompt, lastChosen, onImport, onShowPrompt }) {
   const [text, setText] = useState('');
+  const [chosen, setChosen] = useState(lastChosen ?? '');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
 
@@ -50,7 +55,7 @@ function ImportForm({ model, prompt, onImport, onShowPrompt }) {
     event.preventDefault();
     setBusy(true);
     setProblem(null);
-    const result = await onImport(model.key, text);
+    const result = await onImport(model.key, text, chosen);
     // Si va bien, la tarjeta pasa a enseñar las apuestas y este formulario se desmonta
     if (!result.ok) {
       setProblem(result);
@@ -79,6 +84,18 @@ function ImportForm({ model, prompt, onImport, onShowPrompt }) {
         />
       </label>
 
+      <label className="block">
+        <span className="mb-1 block text-xs text-zinc-500">Modelo y modo que has elegido (opcional)</span>
+        <input
+          type="text"
+          value={chosen}
+          onChange={(event) => setChosen(event.target.value)}
+          maxLength={MAX_CHOSEN_MODEL_LENGTH}
+          placeholder="El que marcaste en el chat y su nivel de razonamiento"
+          className="block w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none"
+        />
+      </label>
+
       <button type="submit" disabled={busy || text.trim() === ''} className="btn-primary w-full">
         {busy ? 'Importando…' : 'Importar respuesta'}
       </button>
@@ -99,7 +116,71 @@ function ImportForm({ model, prompt, onImport, onShowPrompt }) {
   );
 }
 
-function ModelCard({ model, entry, isOpen, settled, prompt, referencePrices, onImport, onRemove, onShowPrompt }) {
+/**
+ * Lo que costó operar y lo que hicieron las órdenes en la semana, en puntos sobre el capital con el
+ * que empezó. Solo con resultado: antes de la apertura no hay nada que sumar.
+ */
+function WeekCosts({ entry }) {
+  const rotation = entry.rotationPct >= 0.005 ? ` De ellas, ${formatFees(entry.rotationPct)} por vender, al empezar la semana, lo que no repitió de la anterior.` : '';
+  const hasDividends = Math.abs(entry.dividendPct ?? 0) >= 0.005;
+
+  return (
+    <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-zinc-800/60 pt-2.5 text-xs tabular-nums text-zinc-500">
+      <span title={`Comisiones de compra y de venta de la semana, en puntos sobre su capital.${rotation}`}>
+        Comisiones <span className="text-zinc-300">{formatFees(entry.feesPct)}</span>
+      </span>
+      {entry.ordersPct === null ? (
+        <span title="No ha fijado ningún precio de entrada, stop ni objetivo">Sin órdenes</span>
+      ) : (
+        <span title="Lo que sus precios de entrada, stops y objetivos han sumado o restado frente a jugar estas mismas apuestas sin ninguna orden">
+          Órdenes <span className={toneClass(entry.ordersPct)}>{formatPoints(entry.ordersPct)}</span>
+        </span>
+      )}
+      {hasDividends && (
+        <span title="Dividendos cobrados por sus largos y pagados por sus cortos; ya van en el resultado">
+          Dividendos <span className={toneClass(entry.dividendPct)}>{formatPoints(entry.dividendPct)}</span>
+        </span>
+      )}
+    </p>
+  );
+}
+
+/**
+ * Lo que el modelo se deja escrito para la semana siguiente: su razonamiento, y lo único que
+ * conserva de una conversación a otra. Debajo, plegada, la nota con la que llegó a esta semana,
+ * para ver si hace lo que se dijo.
+ */
+function ModelNotes({ model, notes, previous }) {
+  const [showPrevious, setShowPrevious] = useState(false);
+  if (!notes && !previous) return null;
+
+  return (
+    <div className="mt-3 rounded-lg border border-l-2 border-zinc-800 bg-zinc-950/40 px-3 py-2.5" style={{ borderLeftColor: model.color }}>
+      <div className="flex items-baseline gap-3">
+        <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-500">Notas para la semana siguiente</p>
+        {previous && (
+          <button
+            type="button"
+            onClick={() => setShowPrevious((shown) => !shown)}
+            aria-expanded={showPrevious}
+            className="ml-auto shrink-0 text-xs text-zinc-400 underline underline-offset-2 hover:text-zinc-200"
+          >
+            {showPrevious ? 'Ocultar la anterior' : 'Ver la anterior'}
+          </button>
+        )}
+      </div>
+      <p className={`mt-1 text-sm ${notes ? 'text-zinc-300' : 'text-zinc-500'}`}>{notes ?? 'Esta semana no dejó ninguna.'}</p>
+      {showPrevious && (
+        <p className="mt-2 border-t border-zinc-800/60 pt-2 text-sm text-zinc-400">
+          <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-500">Llegó con esta, del {formatWeekRange(previous.firstSession, previous.lastSession)}</span>
+          {previous.notes}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ModelCard({ model, entry, isOpen, settled, prompt, referencePrices, lastChosen, previousNotes, onImport, onRemove, onShowPrompt }) {
   const hasCapital = entry?.capitalBefore !== undefined;
 
   return (
@@ -124,17 +205,30 @@ function ModelCard({ model, entry, isOpen, settled, prompt, referencePrices, onI
 
       {entry ? (
         <>
-          <p className="mb-3 truncate text-xs tabular-nums text-zinc-500" title={modelLabel(entry)}>
-            {modelLabel(entry)}
-            {hasCapital &&
-              (settled && Number.isFinite(entry.capitalAfter)
-                ? ` · ${formatUsd(entry.capitalBefore)} → ${formatUsd(entry.capitalAfter)}`
-                : ` · ${formatUsd(entry.capitalBefore)} en juego`)}
-          </p>
+          <div className="mb-3 space-y-0.5 text-xs text-zinc-500">
+            {/* Lo que se eligió al preguntar va primero; lo que el modelo dice de sí mismo, debajo */}
+            {entry.chosenModel && (
+              <p className="truncate text-zinc-300" title={`Lo que elegiste: ${entry.chosenModel}`}>
+                {entry.chosenModel}
+              </p>
+            )}
+            <p className="truncate" title={modelLabel(entry)}>
+              {entry.chosenModel ? `Se declara ${modelLabel(entry)}` : modelLabel(entry)}
+            </p>
+            <p className="truncate tabular-nums">
+              {entry.importedAt && `Importada ${formatShortMoment(entry.importedAt)}`}
+              {hasCapital &&
+                (settled && Number.isFinite(entry.capitalAfter)
+                  ? ` · ${formatUsd(entry.capitalBefore)} → ${formatUsd(entry.capitalAfter)}`
+                  : ` · ${formatUsd(entry.capitalBefore)} en juego`)}
+            </p>
+          </div>
           <BetList entry={entry} referencePrices={referencePrices} settled={settled} />
+          {entry.netPct !== null && Number.isFinite(entry.feesPct) && <WeekCosts entry={entry} />}
+          <ModelNotes model={model} notes={entry.notes} previous={previousNotes} />
         </>
       ) : isOpen ? (
-        <ImportForm model={model} prompt={prompt} onImport={onImport} onShowPrompt={onShowPrompt} />
+        <ImportForm model={model} prompt={prompt} lastChosen={lastChosen} onImport={onImport} onShowPrompt={onShowPrompt} />
       ) : (
         <p className="text-sm text-zinc-500">No se importó su respuesta antes de la apertura.</p>
       )}
@@ -189,12 +283,13 @@ const STATUS_CHIP = { running: 'En curso', closing: 'Pendiente de liquidar', set
  * La semana que se está mirando. Por defecto, la actual: abierta (copiar el prompt y pegar cada
  * respuesta) o en curso (cómo va cada apuesta). Con el selector se vuelve a cualquier semana ya
  * jugada, que se enseña igual, con sus tesis y con cómo quedó cada apuesta.
- * @param {{ state: object, onImport: (model: string, text: string) => Promise<{ ok: boolean, error?: string, errors?: string[] }>,
- *   onRemove: (entry: object, model: object) => void }} props
+ * @param {{ state: object, selected: string|null, onSelect: (weekStart: string|null) => void,
+ *   onImport: (model: string, text: string, chosenModel: string) => Promise<{ ok: boolean, error?: string, errors?: string[] }>,
+ *   onRemove: (entry: object, model: object) => void }} props - `selected`: lunes de la semana
+ *   que se mira; null = la actual
  */
-export default function CurrentRound({ state, onImport, onRemove }) {
+export default function CurrentRound({ state, selected, onSelect, onImport, onRemove }) {
   const { phase, models, rounds, prompts } = state;
-  const [selected, setSelected] = useState(null); // lunes de la semana elegida; null = la actual
   const [shownPrompt, setShownPrompt] = useState(null);
 
   // Todas las semanas jugadas y la actual, que puede no tener aún ninguna respuesta
@@ -209,13 +304,32 @@ export default function CurrentRound({ state, onImport, onRemove }) {
   const shownModel = isOpen ? (models.find((model) => model.key === shownPrompt) ?? null) : null;
   const imported = round ? round.entries.length : 0;
 
+  // No todos deciden con la misma información si entre la primera respuesta y la última pasan horas
+  const importTimes = (round?.entries ?? []).map((entry) => Date.parse(entry.importedAt)).filter(Number.isFinite);
+  const importSpreadHours = importTimes.length > 1 ? (Math.max(...importTimes) - Math.min(...importTimes)) / 3_600_000 : 0;
+
+  // De semanas anteriores a la que se mira: la última nota de cada modelo y el modelo que se eligió
+  const earlier = rounds.filter((item) => item.weekStart < viewed.weekStart).reverse();
+  const lastOf = (modelKey, pick) => {
+    for (const item of earlier) {
+      const entry = item.entries.find((candidate) => candidate.model === modelKey);
+      if (entry && pick(entry)) return { round: item, entry };
+    }
+    return null;
+  };
+  const previousNotes = (modelKey) => {
+    const found = lastOf(modelKey, (entry) => entry.notes);
+    return found ? { notes: found.entry.notes, firstSession: found.round.firstSession, lastSession: found.round.lastSession } : null;
+  };
+
   return (
-    <section aria-label={viewed.isCurrent ? 'Semana actual' : 'Semana pasada'}>
+    // scroll-mt: al llegar aquí desde el historial, la barra fija no tapa el selector
+    <section id="semana" aria-label={viewed.isCurrent ? 'Semana actual' : 'Semana pasada'} className="scroll-mt-24">
       <header className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
         {weeks.length > 1 ? (
           <>
             <h2 className="sr-only">Semana del {formatWeekRange(viewed.firstSession, viewed.lastSession)}</h2>
-            <WeekPicker weeks={weeks} viewed={viewed} onSelect={setSelected} />
+            <WeekPicker weeks={weeks} viewed={viewed} onSelect={onSelect} />
           </>
         ) : (
           <h2 className="text-lg font-semibold text-zinc-100">Semana del {formatWeekRange(viewed.firstSession, viewed.lastSession)}</h2>
@@ -224,7 +338,7 @@ export default function CurrentRound({ state, onImport, onRemove }) {
           {isOpen ? `Abierta · ${imported} de ${models.length} respuestas` : (STATUS_CHIP[round?.status ?? viewed.status] ?? 'En curso')}
         </span>
         {!viewed.isCurrent && (
-          <button type="button" onClick={() => setSelected(null)} className="text-xs text-zinc-400 underline underline-offset-2 hover:text-zinc-200">
+          <button type="button" onClick={() => onSelect(null)} className="text-xs text-zinc-400 underline underline-offset-2 hover:text-zinc-200">
             Volver a la semana actual
           </button>
         )}
@@ -251,6 +365,12 @@ export default function CurrentRound({ state, onImport, onRemove }) {
                 ? `Se liquida con el cierre del ${formatMoment(phase.closeAt)}. Los resultados de ahora son provisionales, con unos 15 minutos de retraso y como si se vendiera todo ya.`
                 : 'La semana ya ha cerrado, pero faltan sus precios definitivos: los resultados aún son provisionales.'}
         </p>
+        {importSpreadHours > IMPORT_SPREAD_WARNING_HOURS && (
+          <p className="w-full text-xs text-amber-200/90">
+            Entre la primera respuesta y la última {isOpen ? 'han pasado' : 'pasaron'} {Math.round(importSpreadHours)} horas: no todos {isOpen ? 'deciden' : 'decidieron'} con la
+            misma información.
+          </p>
+        )}
       </header>
 
       {viewed.isCurrent && state.pendingSettlement && (
@@ -276,6 +396,8 @@ export default function CurrentRound({ state, onImport, onRemove }) {
               settled={settled}
               prompt={prompts?.[model.key] ?? ''}
               referencePrices={isOpen ? state.referencePrices : null}
+              lastChosen={lastOf(model.key, (entry) => entry.chosenModel)?.entry.chosenModel ?? ''}
+              previousNotes={previousNotes(model.key)}
               onImport={onImport}
               onRemove={onRemove}
               onShowPrompt={(key) => setShownPrompt((current) => (current === key ? null : key))}

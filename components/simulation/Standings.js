@@ -1,7 +1,7 @@
 import { BODY_ROW, CARD_ITEM, CARD_LIST, HEAD_ROW, TD_NUM, TD_TEXT, TH_NUM, TH_TEXT } from '@/components/dashboard/tableStyles';
 import { formatPercent, formatSignedPercent, formatUsd } from '@/lib/utils/formatters';
 import { ModelName } from './CurrentRound';
-import { CARD, formatPoints, toneClass } from './simulationText';
+import { CARD, formatFees, formatPoints, toneClass } from './simulationText';
 
 /** Semanas a partir de las cuales el resultado empieza a decir algo más que la suerte */
 const MEANINGFUL_WEEKS = 12;
@@ -29,6 +29,8 @@ function StandingRow({ standing, benchmark, owner, isReference = false }) {
       <td className={`${TD_NUM} py-3 font-semibold ${toneClass(standing.totalPct)}`}>{formatSignedPercent(standing.totalPct)}</td>
       <Ahead value={standing.key === benchmark.key ? null : ahead(standing, benchmark)} />
       <Ahead value={standing.key === owner.key ? null : ahead(standing, owner)} />
+      <td className={`${TD_NUM} py-3 text-zinc-300`}>{isReference || !hasWeeks(standing) ? '–' : formatFees(standing.feesPct)}</td>
+      <Ahead value={isReference ? null : (standing.ordersPct ?? null)} />
       <td className={`${TD_NUM} py-3 text-zinc-300`}>{standing.weeks === 0 ? '–' : `${standing.greenWeeks} de ${standing.weeks}`}</td>
       <td className={`${TD_NUM} py-3 text-zinc-300`}>
         {isReference || standing.betsTotal === 0 ? '–' : `${standing.betsWon} de ${standing.betsTotal}`}
@@ -68,6 +70,8 @@ export default function Standings({ state }) {
               <th className={TH_NUM}>Total</th>
               <th className={TH_NUM}>Frente al {benchmark.name}</th>
               <th className={TH_NUM}>Frente a ti</th>
+              <th className={TH_NUM}>Comisiones</th>
+              <th className={TH_NUM}>Órdenes</th>
               <th className={TH_NUM}>Semanas en verde</th>
               <th className={TH_NUM}>Apuestas ganadas</th>
               <th className={TH_NUM}>Semana en curso</th>
@@ -114,6 +118,20 @@ export default function Standings({ state }) {
                   )}
                 </p>
               )}
+              {!isReference && hasWeeks(standing) && (
+                <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs tabular-nums text-zinc-500">
+                  <span>
+                    Comisiones <span className="text-zinc-300">{formatFees(standing.feesPct)}</span>
+                  </span>
+                  {standing.ordersPct === null ? (
+                    <span className="ml-auto">Sin órdenes</span>
+                  ) : (
+                    <span className="ml-auto">
+                      Órdenes <span className={toneClass(standing.ordersPct)}>{formatPoints(standing.ordersPct)}</span>
+                    </span>
+                  )}
+                </p>
+              )}
               {standing.live && (
                 <p className="mt-0.5 flex gap-3 text-xs tabular-nums text-zinc-500">
                   <span>Semana en curso</span>
@@ -127,7 +145,10 @@ export default function Standings({ state }) {
 
       <p className="px-4 py-3 text-xs text-zinc-500">
         Resultados después de comisiones ({formatPercent(rules.commissionRate * 100)} por cada compra y cada venta; lo que un modelo
-        mantiene de una semana a otra no paga). El {benchmark.name} es como un participante que nunca vende, sin comisiones.{' '}
+        mantiene de una semana a otra no paga) y con los dividendos contados. Lo que sigue abierto se valora a su último cierre: la
+        venta se paga cuando se vende. «Comisiones» es lo pagado hasta hoy y «Órdenes», lo que sus precios de entrada, stops y
+        objetivos han sumado o restado frente a jugar las mismas apuestas sin ninguna orden; las dos, en puntos sobre el capital
+        inicial. El {benchmark.name} es como un participante que nunca vende, sin comisiones.{' '}
         «{owner.name}» es el rendimiento de tu cartera de contado en esas mismas semanas, sin contar lo que aportas o retiras, aplicado
         a {formatUsd(rules.initialCapital, { decimals: 0 })} para poder compararlo. «Frente a» es la diferencia de rentabilidad total, en
         puntos.

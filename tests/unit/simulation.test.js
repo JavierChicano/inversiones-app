@@ -440,13 +440,20 @@ describe('entrada a un precio y objetivo ejecutado', () => {
     });
     const [first, second] = view.rounds.map((round) => round.entries[0]);
     const [bet] = second.bets;
-    const carried = (first.capitalAfter * bet.carriedPct) / 100;
+    const aaa = (500 / (1 + RATE)) * 1.1;
+    const bbb = 500 / (1 + RATE);
+
+    // Al cierre de la primera semana siguen abiertas las dos, sin comisión de venta
+    expect(first.capitalAfter).toBeCloseTo(aaa + bbb, 8);
+    // BBB no se repite: se vende al empezar la segunda y paga ahí su comisión
+    const capital = first.capitalAfter - RATE * bbb;
+    expect(second.rotationPct).toBeCloseTo(((RATE * bbb) / first.capitalAfter) * 100, 8);
 
     expect(bet).toMatchObject({ filled: true, fillDate: null, exitReason: null });
     expect(bet.entry).toBeCloseTo(110, 8);
-    expect(bet.carriedPct).toBeGreaterThan(50);
+    expect(bet.carriedPct).toBeCloseTo((aaa / capital) * 100, 6);
     // Lo que ya tenía sube de 110 a 121; el resto se queda en dinero
-    expect(second.capitalAfter).toBeCloseTo(carried * (121 / 110) * (1 - RATE) + (first.capitalAfter - carried), 8);
+    expect(second.capitalAfter).toBeCloseTo(aaa * (121 / 110) + (capital - aaa), 6);
   });
 });
 
@@ -535,7 +542,8 @@ describe('posiciones que se mantienen de una semana a otra', () => {
     price(2, 'AAA', 112, 122, 111, 121), // abre con hueco: 110 → 112
     price(2, 'BBB', 50, 56, 49, 55),
   ];
-  const capitalOf = (view) => view.standings.find((item) => item.key === 'claude').capital;
+  const standingOf = (view) => view.standings.find((item) => item.key === 'claude');
+  const capitalOf = (view) => standingOf(view).capital;
   const build = (secondWeek) =>
     buildSimulationView({
       now: at('2026-12-27T12:00:00Z'),
@@ -543,37 +551,71 @@ describe('posiciones que se mantienen de una semana a otra', () => {
       prices,
       entries: [entryOf(1, 1, 'claude', [['AAA', 'LONG', 100]]), ...(secondWeek ? [entryOf(2, 2, 'claude', secondWeek)] : [])],
     });
+  /** Lo que vale AAA al cierre de la primera semana: comprada con su comisión y un 10 % arriba */
+  const value = (1000 / (1 + RATE)) * 1.1;
 
-  test('lo que no se repite se vende al cierre, con su comisión', () => {
+  test('al cierre no se vende nada: lo abierto se valora a ese precio y aún no paga comisión de venta', () => {
     const view = build(null);
-    expect(capitalOf(view)).toBeCloseTo((1000 / (1 + RATE)) * 1.1 * (1 - RATE), 8);
-    expect(view.rounds[0].entries[0].bets[0]).toMatchObject({ carriedPct: 0, keptPct: 0, entry: 100 });
-    // Antes de vender tiene AAA entera: es lo que podría mantener
+    const [bet] = view.rounds[0].entries[0].bets;
+
+    expect(capitalOf(view)).toBeCloseTo(value, 8);
+    expect(bet).toMatchObject({ carriedPct: 0, keptPct: 0, entry: 100 });
+    expect(bet.netPct).toBeCloseTo((1.1 / (1 + RATE) - 1) * 100, 8);
+    // Tiene AAA entera: es lo que puede mantener
     expect(view.rounds[0].entries[0].holdings).toEqual([{ ticker: 'AAA', direction: 'LONG', price: 110, value: expect.closeTo(1097.2569, 3), sharePct: expect.closeTo(100, 8) }]);
+    // Solo ha pagado la compra
+    expect(view.rounds[0].entries[0].feesPct).toBeCloseTo((RATE / (1 + RATE)) * 100, 8);
+    expect(view.rounds[0].entries[0].rotationPct).toBe(0);
   });
 
   test('repetir el activo en la misma dirección no vende ni recompra, y el fin de semana cuenta', () => {
     const view = build([['AAA', 'LONG', 100]]);
     const [first, second] = view.rounds.map((round) => round.entries[0]);
 
-    // Dos comisiones en total (la primera compra y la última venta), no cuatro
-    expect(capitalOf(view)).toBeCloseTo((1000 / (1 + RATE)) * 1.21 * (1 - RATE), 8);
+    // Una sola comisión en dos semanas: la de la primera compra
+    expect(capitalOf(view)).toBeCloseTo((1000 / (1 + RATE)) * 1.21, 8);
+    expect(standingOf(view).feesPct).toBeCloseTo((RATE / (1 + RATE)) * 100, 8);
+    expect(second.feesPct).toBeCloseTo(0, 10);
     expect(first.bets[0].keptPct).toBeCloseTo(100, 8);
-    expect(first.capitalAfter).toBeCloseTo((1000 / (1 + RATE)) * 1.1, 8);
     // Su entrada de la segunda semana es el cierre de la primera, no la apertura del lunes
     expect(second.bets[0]).toMatchObject({ open: 112, close: 121 });
     expect(second.bets[0].entry).toBeCloseTo(110, 8);
     expect(second.bets[0].carriedPct).toBeCloseTo(100, 8);
     expect(second.bets[0].grossPct).toBeCloseTo(10, 8);
+    expect(second.bets[0].netPct).toBeCloseTo(10, 8);
+  });
+
+  test('una semana liquidada no cambia al importar la siguiente, se repita o no', () => {
+    const alone = build(null).rounds[0].entries[0];
+
+    for (const secondWeek of [[['AAA', 'LONG', 100]], [['BBB', 'LONG', 100]], [['AAA', 'LONG', 50], ['BBB', 'LONG', 50]]]) {
+      const [first] = build(secondWeek).rounds.map((round) => round.entries[0]);
+      expect(first.netPct).toBe(alone.netPct);
+      expect(first.capitalAfter).toBe(alone.capitalAfter);
+      expect(first.bets[0].netPct).toBe(alone.bets[0].netPct);
+    }
+  });
+
+  test('lo que no se repite se vende al empezar la semana siguiente y paga ahí su comisión', () => {
+    const view = build([['BBB', 'LONG', 100]]);
+    const [first, second] = view.rounds.map((round) => round.entries[0]);
+
+    expect(first.capitalAfter).toBeCloseTo(value, 8);
+    expect(first.bets[0].keptPct).toBe(0);
+    expect(second.rotationPct).toBeCloseTo(RATE * 100, 8);
+    // Vende AAA (comisión), compra BBB (comisión) y BBB sube un 10 %
+    expect(second.capitalAfter).toBeCloseTo(((value * (1 - RATE)) / (1 + RATE)) * 1.1, 8);
+    expect(second.feesPct).toBeCloseTo((RATE + (RATE * (1 - RATE)) / (1 + RATE)) * 100, 8);
+    expect(second.bets[0]).toMatchObject({ ticker: 'BBB', carriedPct: 0, entry: 50 });
   });
 
   test('si baja el peso se vende la diferencia; si cambia de dirección o saltó el stop, todo', () => {
     const half = build([['AAA', 'LONG', 50], ['BBB', 'LONG', 50]]);
-    const value = (1000 / (1 + RATE)) * 1.1;
-    // Se queda la mitad del capital en AAA: la comisión de salida es solo de lo que sobra
+    // Se queda la mitad del capital en AAA: la comisión de venta es solo de lo que sobra
     const capital = (value * (1 - RATE)) / (1 - RATE / 2);
-    expect(half.rounds[0].entries[0].capitalAfter).toBeCloseTo(capital, 8);
+    expect(half.rounds[0].entries[0].capitalAfter).toBeCloseTo(value, 8);
     expect(half.rounds[0].entries[0].bets[0].keptPct).toBeCloseTo(((capital / 2) / value) * 100, 8);
+    expect(half.rounds[1].entries[0].rotationPct).toBeCloseTo(((value - capital) / value) * 100, 8);
     expect(half.rounds[1].entries[0].bets[0].carriedPct).toBeCloseTo(100, 8);
     expect(half.rounds[1].entries[0].bets[1]).toMatchObject({ ticker: 'BBB', carriedPct: 0, entry: 50 });
 
@@ -591,7 +633,8 @@ describe('posiciones que se mantienen de una semana a otra', () => {
     expect(grown.entry).toBeLessThan(112);
 
     const flipped = build([['AAA', 'SHORT', 100]]);
-    expect(flipped.rounds[0].entries[0].capitalAfter).toBeCloseTo(value * (1 - RATE), 8);
+    expect(flipped.rounds[0].entries[0].capitalAfter).toBeCloseTo(value, 8);
+    expect(flipped.rounds[1].entries[0].rotationPct).toBeCloseTo(RATE * 100, 8);
     expect(flipped.rounds[1].entries[0].bets[0]).toMatchObject({ carriedPct: 0, entry: 112 });
 
     const stopped = buildSimulationView({
@@ -600,11 +643,14 @@ describe('posiciones que se mantienen de una semana a otra', () => {
       prices,
       entries: [entryOf(1, 1, 'claude', [['AAA', 'LONG', 100, null, 99.5]]), entryOf(2, 2, 'claude', [['AAA', 'LONG', 100]])],
     });
+    // El stop sí vende esa misma semana, con su comisión; la siguiente no queda nada que mantener ni que vender
     expect(stopped.rounds[0].entries[0].bets[0]).toMatchObject({ stopHit: true, exit: 99.5, keptPct: 0 });
+    expect(stopped.rounds[0].entries[0].capitalAfter).toBeCloseTo((1000 / (1 + RATE)) * 0.995 * (1 - RATE), 8);
+    expect(stopped.rounds[1].entries[0].rotationPct).toBe(0);
     expect(stopped.rounds[1].entries[0].bets[0]).toMatchObject({ carriedPct: 0, entry: 112 });
   });
 
-  test('una semana sin jugar por medio corta la cadena', () => {
+  test('una semana sin jugar por medio corta la cadena: lo abierto se vendió y su comisión se paga al volver', () => {
     const view = buildSimulationView({
       now: at('2027-01-03T12:00:00Z'),
       rounds: [settledRound(1, '2026-12-14'), settledRound(2, '2026-12-28')],
@@ -612,6 +658,7 @@ describe('posiciones que se mantienen de una semana a otra', () => {
       entries: [entryOf(1, 1, 'claude', [['AAA', 'LONG', 100]]), entryOf(2, 2, 'claude', [['AAA', 'LONG', 100]])],
     });
     expect(view.rounds[0].entries[0].bets[0].keptPct).toBe(0);
+    expect(view.rounds[1].entries[0].rotationPct).toBeCloseTo(RATE * 100, 8);
     expect(view.rounds[1].entries[0].bets[0]).toMatchObject({ carriedPct: 0, entry: 112 });
   });
 
@@ -620,12 +667,162 @@ describe('posiciones que se mantienen de una semana a otra', () => {
     const prompt = buildPrompt({ modelKey: 'claude', week: getWeek('2026-12-28'), rounds: views });
 
     expect(prompt).toContain('Al cierre del jueves, 24 de diciembre de 2026 tenías estas posiciones abiertas.');
+    expect(prompt).toContain('las demás se venden a ese cierre y pagan su comisión esta semana');
     expect(prompt).toContain('ticker,direccion,precio_cierre,valor,peso_actual');
     expect(prompt).toMatch(/AAA,LARGO,121\.00,\d+\.\d\d,\d\d\.\d\d\nBBB,LARGO,55\.00,\d+\.\d\d,\d\d\.\d\d/);
-    expect(prompt).toContain('2026-12-21,AAA,LARGO,50,6,,110.00,122.00,111.00,121.00,121.00,cierre,,,si,');
-    expect(prompt).toContain('2026-12-21,BBB,LARGO,50,6,,50.00,56.00,49.00,55.00,55.00,cierre,,,no,');
+    // Cada apuesta va contada: la que venía de antes y la que compró
+    expect(prompt).toContain('Semana 2026-12-21: +9.73 % · comisiones -0.25 pt (0.13 por vender lo que no repetiste)');
+    expect(prompt).toContain('La mantenías de la semana anterior: partías de su cierre, 110.00. Seguía abierta al cierre de la semana, a 121.00.');
+    expect(prompt).toContain('- BBB · LARGO · peso 50 · convicción 6\n  Tu tesis: «Tesis de BBB, con coma»\n  Órdenes: ninguna\n  Entraste a 50.00. Seguía abierta al cierre de la semana, a 55.00.');
     // Otro modelo no ve nada de esto
     expect(buildPrompt({ modelKey: 'grok', week: getWeek('2026-12-28'), rounds: views })).not.toContain('AAA');
+  });
+});
+
+describe('dividendos', () => {
+  // AAA reparte 0,50 $ el martes 15: ese día ya cotiza sin él
+  const week = [
+    ['2026-12-14', 100, 101, 99.6, 100],
+    ['2026-12-15', 99.5, 100, 99, 99.5],
+    ['2026-12-16', 99.5, 100, 99, 100],
+  ];
+  const withDividend = (date, amount, list = week) => JSON.stringify(list.map(([d, o, h, l, c]) => ({ d, o, h, l, c, ...(d === date ? { dv: amount } : {}) })));
+  const aaa = (barsJson, roundId = 1) => ({ roundId, ticker: 'AAA', open: 100, high: 101, low: 99, close: 100, bars: barsJson });
+  const one = (list, barsJson) =>
+    buildSimulationView({ now: at('2026-12-20T12:00:00Z'), rounds: [{ ...settledRound(1, '2026-12-14'), commissionRate: 0 }], entries: [entryOf(1, 1, 'claude', list)], prices: [aaa(barsJson)] }).rounds[0].entries[0];
+
+  test('el largo que lo tenía la víspera lo cobra; el corto lo paga', () => {
+    const long = one([['AAA', 'LONG', 100]], withDividend('2026-12-15', 0.5));
+    expect(long.bets[0].dividendPct).toBeCloseTo(0.5, 8);
+    expect(long.bets[0].grossPct).toBeCloseTo(0.5, 8);
+    expect(long.netPct).toBeCloseTo(0.5, 8);
+    expect(long.dividendPct).toBeCloseTo(0.5, 8);
+
+    const short = one([['AAA', 'SHORT', 100]], withDividend('2026-12-15', 0.5));
+    expect(short.bets[0].dividendPct).toBeCloseTo(-0.5, 8);
+    expect(short.netPct).toBeCloseTo(-0.5, 8);
+
+    // Sin dividendos en la semana, nada cambia
+    expect(one([['AAA', 'LONG', 100]], bars(week)).bets[0]).toMatchObject({ dividendPct: 0, netPct: 0 });
+  });
+
+  test('quien compra el mismo día en que ya cotiza sin él no lo cobra', () => {
+    // El dividendo es del lunes 14 y se entra en esa apertura
+    expect(one([['AAA', 'LONG', 100]], withDividend('2026-12-14', 0.5)).bets[0].dividendPct).toBe(0);
+    // Con una orden que entra el martes, el dividendo del martes tampoco cuenta; el del miércoles, sí
+    const limit = [['AAA', 'LONG', 100, null, null, 99.2]];
+    expect(one(limit, withDividend('2026-12-15', 0.5)).bets[0]).toMatchObject({ fillDate: '2026-12-15', dividendPct: 0 });
+    expect(one(limit, withDividend('2026-12-16', 0.5)).bets[0].dividendPct).toBeCloseTo((0.5 / 99.2) * 100, 8);
+  });
+
+  test('lo que saltó por stop antes de esa fecha no lo cobra; si salta ese mismo día, sí', () => {
+    const stop = [['AAA', 'LONG', 100, null, 99.2]];
+    // El stop de 99,20 salta el martes 15 (mínimo 99)
+    expect(one(stop, withDividend('2026-12-16', 0.5)).bets[0]).toMatchObject({ exitReason: 'stop', exitDate: '2026-12-15', dividendPct: 0 });
+    const sameDay = one(stop, withDividend('2026-12-15', 0.5)).bets[0];
+    expect(sameDay.dividendPct).toBeCloseTo(0.5, 8);
+    // Sin el stop habría cobrado igual el dividendo y acabado plana
+    expect(sameDay.withoutExitPct).toBeCloseTo(0.5, 8);
+  });
+
+  test('una posición mantenida cobra también el del lunes, y el índice cobra los suyos', () => {
+    const second = [['2026-12-21', 101, 102, 100, 101], ['2026-12-22', 101, 102, 100, 102]];
+    const spy = (roundId, list, date = null) => ({ roundId, ticker: 'SPY', open: list[0][1], high: 710, low: 690, close: list[list.length - 1][4], bars: withDividend(date, 1.4, list) });
+    const view = buildSimulationView({
+      now: at('2026-12-27T12:00:00Z'),
+      rounds: [{ ...settledRound(1, '2026-12-14'), commissionRate: 0 }, { ...settledRound(2, '2026-12-21'), commissionRate: 0 }],
+      entries: [entryOf(1, 1, 'claude', [['AAA', 'LONG', 100]]), entryOf(2, 2, 'claude', [['AAA', 'LONG', 100]])],
+      prices: [
+        aaa(bars(week)),
+        { roundId: 2, ticker: 'AAA', open: 101, high: 102, low: 100, close: 102, bars: withDividend('2026-12-21', 0.5, second) },
+        spy(1, [['2026-12-14', 700, 705, 695, 700], ['2026-12-15', 700, 705, 695, 700]], '2026-12-14'),
+        spy(2, [['2026-12-21', 700, 705, 695, 700], ['2026-12-22', 700, 705, 695, 700]], '2026-12-21'),
+      ],
+    });
+
+    // AAA: de 100 (cierre anterior) a 102, más 0,50 de dividendo
+    expect(view.rounds[1].entries[0].bets[0].dividendPct).toBeCloseTo(0.5, 8);
+    expect(view.rounds[1].entries[0].netPct).toBeCloseTo(2.5, 8);
+    // El índice entra el lunes 14, así que ese dividendo no le toca; el del 21 sí, porque ya lo tenía
+    expect(view.rounds[0].benchmark.pct).toBeCloseTo(0, 8);
+    expect(view.rounds[1].benchmark.pct).toBeCloseTo(0.2, 8);
+  });
+});
+
+describe('comisiones y órdenes', () => {
+  const week = [
+    ['2026-12-14', 100, 101, 96, 97],
+    ['2026-12-15', 97, 98, 93, 94],
+    ['2026-12-16', 94, 112, 94, 110],
+  ];
+  const prices = [{ roundId: 1, ticker: 'AAA', open: 100, high: 112, low: 93, close: 110, bars: bars(week) }];
+  const build = (list) => buildSimulationView({ now: at('2026-12-20T12:00:00Z'), rounds: [settledRound(1, '2026-12-14')], entries: [entryOf(1, 1, 'claude', list)], prices });
+
+  test('las comisiones de la semana van en puntos: la compra y, si una orden vende, esa venta', () => {
+    const held = build([['AAA', 'LONG', 100]]).rounds[0].entries[0];
+    expect(held.feesPct).toBeCloseTo((RATE / (1 + RATE)) * 100, 8);
+
+    const stopped = build([['AAA', 'LONG', 100, null, 95]]).rounds[0].entries[0];
+    expect(stopped.feesPct).toBeCloseTo(((RATE + 0.95 * RATE) / (1 + RATE)) * 100, 8);
+  });
+
+  test('«órdenes» es la diferencia con jugar las mismas apuestas sin ninguna orden', () => {
+    const plain = build([['AAA', 'LONG', 100]]);
+    // Sin órdenes no hay nada que comparar
+    expect(plain.rounds[0].entries[0]).toMatchObject({ hasOrders: false, ordersPct: null });
+    expect(plain.standings.find((item) => item.key === 'claude').ordersPct).toBeNull();
+
+    // El stop de 95 la saca en −5 % y la semana acaba en +10 %: le cuesta la diferencia
+    const stopped = build([['AAA', 'LONG', 100, null, 95]]);
+    const [entry] = stopped.rounds[0].entries;
+    expect(entry.hasOrders).toBe(true);
+    expect(entry.ordersPct).toBeCloseTo(entry.netPct - plain.rounds[0].entries[0].netPct, 8);
+    expect(entry.ordersPct).toBeLessThan(-14);
+    const standing = stopped.standings.find((item) => item.key === 'claude');
+    expect(standing.ordersPct).toBeCloseTo(entry.ordersPct, 8);
+    expect(standing.feesPct).toBeCloseTo(entry.feesPct, 8);
+
+    // Una entrada más barata suma: compra a 94 en vez de a 100
+    const cheaper = build([['AAA', 'LONG', 100, null, null, 94]]).rounds[0].entries[0];
+    expect(cheaper.ordersPct).toBeGreaterThan(6);
+  });
+});
+
+describe('notas del modelo', () => {
+  const answer = (notas) => JSON.stringify({ modelo: 'X', ...(notas === undefined ? {} : { notas }), apuestas: [{ ticker: 'SPY', direccion: 'LARGO', peso: 100, conviccion: 5, tesis: 'a' }] });
+
+  test('se leen de la respuesta, son opcionales y se recortan', () => {
+    expect(parseModelResponse(answer('  Mis stops saltan\npor ruido: los alejo.  ')).data.notes).toBe('Mis stops saltan por ruido: los alejo.');
+    expect(parseModelResponse(answer(undefined)).data.notes).toBeNull();
+    expect(parseModelResponse(answer(null)).data.notes).toBeNull();
+    expect(parseModelResponse(answer('null')).data.notes).toBeNull();
+    expect(parseModelResponse(answer('x'.repeat(500))).data.notes).toHaveLength(400);
+  });
+
+  test('el prompt devuelve al modelo sus cuatro últimas notas y cuenta solo sus cuatro últimas semanas', () => {
+    const mondays = ['2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14'];
+    const { rounds } = buildSimulationView({
+      now: at('2026-12-20T12:00:00Z'),
+      rounds: mondays.map((weekStart, index) => ({ ...settledRound(index + 1, weekStart), commissionRate: 0 })),
+      entries: mondays.map((weekStart, index) => ({ ...entryOf(index + 1, index + 1, 'claude', [[`T${String.fromCharCode(65 + index)}`, 'LONG', 100]]), notes: index === 1 ? null : `Nota de la semana ${index + 1}` })),
+      prices: mondays.map((weekStart, index) => price(index + 1, `T${String.fromCharCode(65 + index)}`, 100, 102, 99, 101)),
+    });
+    const prompt = buildPrompt({ modelKey: 'claude', week: getWeek('2026-12-21'), rounds });
+
+    expect(rounds[5].entries[0].notes).toBe('Nota de la semana 6');
+    // Las cuatro últimas semanas, contadas; las dos primeras, en la tabla compacta
+    expect(prompt).toContain('Tus últimas 4 semanas, apuesta a apuesta.');
+    expect(prompt).toContain('Semana 2026-11-23: +1.00 %');
+    expect(prompt).not.toContain('Semana 2026-11-16:');
+    expect(prompt).toContain('Tus semanas anteriores, resumidas en CSV');
+    expect(prompt).toContain('2026-11-09,TA,LARGO,100,6,,100.00,102.00,99.00,101.00,101.00,cierre,,,no,1.00');
+    expect(prompt).toContain('2026-11-16,TB,LARGO,100,6,');
+    expect(prompt).not.toContain('2026-11-23,TC,LARGO');
+    // Las notas: las cuatro últimas que dejó (la semana 2 no dejó ninguna)
+    expect(prompt).toContain('TUS NOTAS\nLo que te dejaste escrito en semanas anteriores:\n- 2026-11-23: «Nota de la semana 3»\n- 2026-11-30: «Nota de la semana 4»\n- 2026-12-07: «Nota de la semana 5»\n- 2026-12-14: «Nota de la semana 6»\nUsa tu historial y tus notas');
+    expect(prompt).not.toContain('Nota de la semana 1');
+    // Otro modelo no las ve
+    expect(buildPrompt({ modelKey: 'grok', week: getWeek('2026-12-21'), rounds })).not.toContain('Nota de la semana');
   });
 });
 
@@ -771,58 +968,114 @@ describe('prompt y exportación', () => {
     expect(prompt).toContain('Tú decides cuántos: uno solo o varios, sin límite.');
     expect(prompt).not.toMatch(/entre 1 y 3|50/);
     expect(prompt).toContain('Cada compra y cada venta paga un 0,25 % de comisión');
+    expect(prompt).toContain('Cambiar toda la cartera cuesta alrededor de un 0,5 % cada semana; lo que mantienes no paga.');
     expect(prompt).toContain('5. «entrada» es opcional. Con null entras en la apertura de la primera sesión.');
+    expect(prompt).toContain('Pon un precio solo si prefieres quedarte fuera antes que entrar a otro: con null entras seguro.');
     expect(prompt).toContain('6. «stop» y «objetivo» también son órdenes reales');
     expect(prompt).toContain('se mira el precio minuto a minuto para saber cuál fue antes');
+    expect(prompt).toContain('7. Al cierre de la semana no se vende nada');
+    expect(prompt).toContain('esa venta paga su comisión en la semana nueva');
     expect(prompt).toContain('Si repites un activo en la misma dirección, la posición sigue abierta');
+    expect(prompt).toContain('8. Los dividendos cuentan');
     expect(prompt).toContain('"entrada": null,');
     expect(prompt).toContain('"esfuerzo": "tu nivel de razonamiento en esta respuesta, o null"');
+    expect(prompt).toContain('"notas": "lo que quieres recordar la semana que viene, o null"');
+    expect(prompt).toContain('esto es lo único que conservarás de esta. 400 caracteres como mucho');
     expect(prompt).toContain('Es tu primera semana. Empiezas con 1.000,00 $ ficticios y sin posiciones abiertas.');
     expect(prompt).toContain('"apuestas": [');
+    // Sin historial no hay nada que contar ni notas que devolver
     expect(prompt).not.toContain('```csv');
+    expect(prompt).not.toContain('TUS NOTAS');
   });
 
-  test('con semanas liquidadas, cada modelo recibe solo su propio historial', () => {
+  test('con semanas liquidadas, cada modelo recibe solo su propio historial, apuesta a apuesta', () => {
     const { rounds } = buildSimulationView(sampleRows());
     const claude = buildPrompt({ modelKey: 'claude', week: getWeek('2027-01-04'), rounds });
 
-    expect(claude).toContain('ahora tienes 990,00 $ (−1,00 %) tras 2 semanas');
+    expect(claude).toContain('ahora tienes 990,00 $ (−1,00 %) tras 2 semanas, con lo que sigue abierto valorado a su último cierre.');
     expect(claude).toContain('el S&P 500 hizo +2,01 %');
     expect(claude).toContain('- 2026-12-14: +10,00 %; S&P 500 +1,00 %');
     expect(claude).toContain('- 2026-12-21: −10,00 %; S&P 500 +1,00 %');
-    expect(claude).toContain('semana,ticker,direccion,peso,conviccion,orden_entrada,entrada,maximo,minimo,cierre,salida,salida_por,objetivo,stop,mantenida,resultado_neto_pct');
-    expect(claude).toContain('2026-12-14,AAA,LARGO,50,6,,100.00,121.00,98.00,110.00,110.00,cierre,125.00,95.00,no,10.00');
-    expect(claude).toContain('2026-12-14,BBB,CORTO,50,6,,50.00,51.00,44.00,45.00,45.00,cierre,,,no,10.00');
-    expect(claude).toContain('2026-12-21,CCC,LARGO,100,6,,20.00,20.50,17.00,18.00,18.00,cierre,,,no,-10.00');
+    expect(claude).toContain('Tus últimas 2 semanas, apuesta a apuesta.');
+    expect(claude).toContain('Semana 2026-12-14: +10.00 % · S&P 500 +1.00 % · comisiones 0.00 pt · tus órdenes 0.00 pt');
+    expect(claude).toContain(
+      '- AAA · LARGO · peso 50 · convicción 6\n  Tu tesis: «Tesis de AAA, con coma»\n  Órdenes: stop 95.00 · objetivo 125.00\n  Entraste a 100.00. Seguía abierta al cierre de la semana, a 110.00.\n  Semana: máximo 121.00 · mínimo 98.00 · cierre 110.00\n  Resultado: +10.00 % neto.'
+    );
+    expect(claude).toContain('- BBB · CORTO · peso 50 · convicción 6\n  Tu tesis: «Tesis de BBB, con coma»\n  Órdenes: ninguna');
+    expect(claude).toContain('Semana 2026-12-21: -10.00 % · S&P 500 +1.00 %');
+    expect(claude).toContain('- CCC · LARGO · peso 100 · convicción 6');
+    expect(claude).toContain('TUS NOTAS\nTodavía no te has dejado ninguna nota.');
     // La semana anterior a la del prompt no la jugó liquidada: no hay nada que mantener
     expect(claude).toContain('TUS POSICIONES ABIERTAS\nNo tienes posiciones abiertas');
     // La semana en curso no está liquidada: no entra
-    expect(claude).not.toContain('2026-12-28,AAA');
+    expect(claude).not.toContain('Semana 2026-12-28');
 
     const grok = buildPrompt({ modelKey: 'grok', week: getWeek('2027-01-04'), rounds });
-    expect(grok).toContain('ahora tienes 900,00 $ (−10,00 %) tras 1 semana, contando como vendido todo lo que tienes.');
-    expect(grok).toContain('2026-12-14,AAA,CORTO,100,6');
+    expect(grok).toContain('ahora tienes 900,00 $ (−10,00 %) tras 1 semana, con lo que sigue abierto valorado a su último cierre.');
+    expect(grok).toContain('Tu última semana, apuesta a apuesta.');
+    expect(grok).toContain('- AAA · CORTO · peso 100 · convicción 6');
     expect(grok).not.toContain('CCC');
 
     expect(buildPrompt({ modelKey: 'gemini', week: getWeek('2027-01-04'), rounds })).toContain('Es tu primera semana');
   });
 
+  test('una apuesta cerrada por su stop dice cuándo salió y cómo habría acabado sin él', () => {
+    const { rounds } = buildSimulationView({
+      now: at('2026-12-20T12:00:00Z'),
+      rounds: [settledRound(1, '2026-12-14')],
+      entries: [entryOf(1, 1, 'claude', [['AAA', 'LONG', 60, 120, 95], ['BBB', 'LONG', 40, null, null, 40]])],
+      prices: [
+        { roundId: 1, ticker: 'AAA', open: 100, high: 112, low: 93, close: 110, bars: bars([['2026-12-14', 100, 101, 96, 97], ['2026-12-15', 97, 98, 93, 94], ['2026-12-16', 94, 112, 94, 110]]) },
+        { roundId: 1, ticker: 'BBB', open: 50, high: 51, low: 44, close: 45, bars: bars([['2026-12-14', 50, 51, 44, 45]]) },
+      ],
+    });
+    const prompt = buildPrompt({ modelKey: 'claude', week: getWeek('2026-12-21'), rounds });
+
+    expect(prompt).toContain('  Órdenes: stop 95.00 · objetivo 120.00\n  Entraste el lunes 14 a 100.00. Saliste el martes 15 a 95.00 por el stop.');
+    expect(prompt).toContain('Resultado: -5.47 % neto (-5.00 % antes de comisiones). Sin esa orden habría acabado la semana en +10.00 %, también antes de comisiones.');
+    expect(prompt).toContain('  Órdenes: entrada 40.00\n  No entraste: el precio no llegó a 40.00 y ese capital quedó sin invertir.');
+    expect(prompt).toMatch(/tus órdenes -\d+\.\d\d pt/);
+    // Lo que cerró el stop ya no está abierto
+    expect(prompt).toContain('TUS POSICIONES ABIERTAS\nNo tienes posiciones abiertas');
+  });
+
   test('el histórico completo sale en CSV, con una fila por apuesta y la referencia de cada semana', () => {
     const { rounds } = buildSimulationView(sampleRows());
     const lines = buildHistoryCsv(rounds).trimEnd().split('\n');
+    const header = lines[0].split(',');
+    /** Fila sin comillas → objeto con solo las columnas que llevan algo */
+    const record = (line) => Object.fromEntries(line.split(',').map((cell, index) => [header[index], cell]).filter(([, cell]) => cell !== ''));
 
-    expect(lines[0]).toBe('semana,estado,modelo,version_modelo,esfuerzo,ticker,direccion,peso,conviccion,orden_entrada,entrada,maximo,minimo,cierre,salida,salida_por,objetivo,stop,mantenida,resultado_bruto_pct,resultado_neto_pct,tesis');
+    expect(lines[0]).toBe(
+      'semana,estado,modelo,version_modelo,modelo_elegido,esfuerzo,ticker,direccion,peso,conviccion,orden_entrada,entrada,maximo,minimo,cierre,salida,salida_por,objetivo,stop,mantenida,dia_entrada,dia_salida,sin_orden_pct,dividendo_pct,resultado_bruto_pct,resultado_neto_pct,tesis'
+    );
     expect(lines).toHaveLength(1 + 5 + 3); // cinco apuestas y tres filas de referencia
-    expect(lines[1]).toBe('2026-12-14,liquidada,Claude,Claude X,alto,AAA,LARGO,50,6,,100.00,121.00,98.00,110.00,110.00,cierre,125.00,95.00,no,10.00,10.00,"Tesis de AAA, con coma"');
-    expect(lines[4]).toBe('2026-12-14,liquidada,S&P 500,,,SPY,LARGO,100,,,700.00,712.00,690.00,707.00,707.00,,,,,1.00,1.00,Referencia');
-    expect(lines[7]).toContain('2026-12-28,en curso,Claude,Claude X,,AAA,LARGO,100,6,,110.00,118.00,109.00,115.50,115.50,cierre');
+    expect(lines[1]).toBe('2026-12-14,liquidada,Claude,Claude X,,alto,AAA,LARGO,50,6,,100.00,121.00,98.00,110.00,110.00,cierre,125.00,95.00,no,,,,,10.00,10.00,"Tesis de AAA, con coma"');
+    expect(record(lines[4])).toEqual({
+      semana: '2026-12-14', estado: 'liquidada', modelo: 'S&P 500', ticker: 'SPY', direccion: 'LARGO', peso: '100',
+      entrada: '700.00', maximo: '712.00', minimo: '690.00', cierre: '707.00', salida: '707.00', resultado_bruto_pct: '1.00', resultado_neto_pct: '1.00', tesis: 'Referencia',
+    });
+    expect(lines[7]).toContain('2026-12-28,en curso,Claude,Claude X,,,AAA,LARGO,100,6,,110.00,118.00,109.00,115.50,115.50,cierre');
     // El índice de la tercera semana entra al cierre de la segunda, no a su apertura
-    expect(lines[8]).toContain('S&P 500,,,SPY,LARGO,100,,,714.07,');
+    expect(record(lines[8])).toMatchObject({ modelo: 'S&P 500', ticker: 'SPY', entrada: '714.07' });
 
     // Con la cartera real como referencia, una fila más por semana y todas con las mismas columnas
     const withOwner = buildHistoryCsv(buildSimulationView({ ...sampleRows(), ownerPct: { '2026-12-14': 2, '2026-12-21': -1 } }).rounds).trimEnd().split('\n');
     expect(withOwner).toHaveLength(1 + 5 + 3 + 2);
-    expect(withOwner[5]).toBe('2026-12-14,liquidada,Tú,,,,,,,,,,,,,,,,,2.00,2.00,Referencia: tu cartera real');
-    expect(new Set(withOwner.map((line) => line.replace(/"[^"]*"/g, 'x').split(',').length))).toEqual(new Set([22]));
+    expect(record(withOwner[5])).toEqual({ semana: '2026-12-14', estado: 'liquidada', modelo: 'Tú', resultado_bruto_pct: '2.00', resultado_neto_pct: '2.00', tesis: 'Referencia: tu cartera real' });
+    expect(new Set(withOwner.map((line) => line.replace(/"[^"]*"/g, 'x').split(',').length))).toEqual(new Set([27]));
+  });
+
+  test('el CSV lleva el día de entrada y de salida, el «sin la orden», el modelo elegido y las notas', () => {
+    const { rounds } = buildSimulationView({
+      now: at('2026-12-20T12:00:00Z'),
+      rounds: [settledRound(1, '2026-12-14')],
+      entries: [{ ...entryOf(1, 1, 'claude', [['AAA', 'LONG', 100, 120, 95]]), modelVersion: 'Claude X', chosenModel: 'Claude X · máximo', notes: 'Alejar el stop, que saltó por ruido' }],
+      prices: [{ roundId: 1, ticker: 'AAA', open: 100, high: 112, low: 93, close: 110, bars: bars([['2026-12-14', 100, 101, 96, 97], ['2026-12-15', 97, 98, 93, 94], ['2026-12-16', 94, 112, 94, 110]]) }],
+    });
+    const lines = buildHistoryCsv(rounds).trimEnd().split('\n');
+
+    expect(lines[1]).toMatch(/^2026-12-14,liquidada,Claude,Claude X,Claude X · máximo,,AAA,LARGO,100,6,,100\.00,112\.00,93\.00,110\.00,95\.00,stop,120\.00,95\.00,no,2026-12-14,2026-12-15,10\.00,,-5\.00,-5\.47,/);
+    expect(lines[2]).toMatch(/^2026-12-14,liquidada,Claude,Claude X,Claude X · máximo,,{19}-5\.00,-5\.47,"Notas del modelo: Alejar el stop, que saltó por ruido"$/);
   });
 });

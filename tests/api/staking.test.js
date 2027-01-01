@@ -3,7 +3,8 @@ import { db } from '@/lib/db/index';
 import { transactions } from '@/lib/db/schema';
 import { GET as getStaking, POST as addMovement } from '@/app/api/staking/route';
 import { DELETE as deleteMovement, PUT as updateMovement } from '@/app/api/staking/[id]/route';
-import { POST as createTransaction } from '@/app/api/transactions/route';
+import { GET as listTransactions, POST as createTransaction } from '@/app/api/transactions/route';
+import { GET as getStats } from '@/app/api/dashboard/stats/route';
 import { DELETE as deleteTransaction, PUT as updateTransaction } from '@/app/api/transactions/[id]/route';
 import { createTestUser, query, resetDatabase, seedAssets } from '../helpers/db.js';
 import { call } from '../helpers/http.js';
@@ -109,7 +110,7 @@ describe('recompensas', () => {
 
     const { stakings, summary } = await api.get();
     expect(stakings[0].amount).toBeCloseTo(10.1, 9);
-    expect(stakings[0].realApy).toBeCloseTo(3.65, 6); // 0,1 sobre 10 monedas × 100 días
+    expect(stakings[0].realApy).toBeCloseTo((1.01 ** 3.65 - 1) * 100, 6); // un 1 % en 100 días, compuesto a un año
     expect(summary.ownedByTicker[0]).toMatchObject({ quantity: 10.1, staked: 10.1, available: 0, rewardsNoted: 0.1 });
     expect(await rewardTxs()).toHaveLength(1);
   });
@@ -223,6 +224,30 @@ describe('ventas', () => {
     const { stakings, summary } = await api.get();
     expect(stakings[0]).toMatchObject({ isOpen: false, rewards: 0.05 });
     expect(summary.ownedByTicker).toEqual([]);
+  });
+
+  test('la recompensa no sale de la sección de staking hasta que se retira algo', async () => {
+    const api = await setup();
+    const list = async () => (await call(listTransactions, '/api/transactions', { headers: api.headers })).json;
+    const rows = async () => (await list()).transactions.map((tx) => [tx.type, tx.quantity, tx.gainLoss]);
+    const position = async () => (await call(getStats, '/api/dashboard/stats', { headers: api.headers })).json.stockDistribution[0].quantity;
+
+    await api.stake(6);
+    await api.move('REWARD', { amount: 0.1, date: '2026-04-01' });
+    await api.sell(4, '2026-05-01'); // de lo que estaba libre
+
+    expect(await rows()).toEqual([['SELL', 4, 80], ['BUY', 10, null]]); // 4 × (70 − 50), sin la recompensa
+    expect((await list()).total).toBe(2);
+    expect(await position()).toBe(6);
+    expect((await api.get()).stakings[0].rewards).toBe(0.1);
+
+    // Al sacar una parte se recoge: aparece, y esa venta se la lleva (0,1 a coste 0 y 1,9 a 50)
+    await api.sell(2, '2026-05-02', { withdraw: 'AMOUNT', amount: 2 });
+    const [sale, , reward] = await rows();
+    expect(sale[2]).toBeCloseTo(45, 9);
+    expect(reward).toEqual(['BUY', 0.1, null]);
+    expect((await list()).total).toBe(4);
+    expect(await position()).toBeCloseTo(4.1, 9);
   });
 
   test('al vender, los beneficios totales restan los de stakings anteriores', async () => {

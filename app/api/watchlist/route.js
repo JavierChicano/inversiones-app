@@ -3,6 +3,7 @@ import { requireUser } from '@/lib/auth/request';
 import { findAllWatchlistByUser, createWatchlistItem } from '@/lib/repository/watchlist.repository';
 import { findAssetByTicker, findAssetsByTickers, upsertAsset } from '@/lib/repository/asset.repository';
 import { findAllUserTransactions } from '@/lib/repository/transaction.repository';
+import { findStakingEventsByUser } from '@/lib/repository/staking.repository';
 import { openPurchases } from '@/lib/utils/portfolio';
 import { jsonError, readJsonBody, validationError } from '@/lib/api/http';
 import { validateNewWatchlistItem } from '@/lib/validation/watchlist';
@@ -16,11 +17,12 @@ export async function GET(request) {
     const auth = await requireUser(request);
     if (auth.error) return auth.error;
 
-    const [userWatchlist, transactions] = await Promise.all([
+    const [userWatchlist, transactions, stakingEvents] = await Promise.all([
       findAllWatchlistByUser(auth.userId),
       findAllUserTransactions(auth.userId),
+      findStakingEventsByUser(auth.userId),
     ]);
-    const purchases = openPurchases(transactions);
+    const purchases = openPurchases(transactions, stakingEvents);
     const assetRows = await findAssetsByTickers(userWatchlist.map((item) => item.assetTicker));
     const assetMap = new Map(assetRows.map((asset) => [asset.ticker, asset]));
 

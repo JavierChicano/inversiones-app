@@ -10,6 +10,8 @@ import { DEFAULT_EUR_USD_RATE } from '@/lib/utils/currencyExchangeMetrics';
 import { CurrencyExchangeRepository } from '@/lib/repository/currencyExchange.repository';
 import { calculateRealReturn } from '@/lib/utils/realReturn';
 import { findLeveragedPositionsByUser } from '@/lib/repository/leverage.repository';
+import { findStakingEventsByUser } from '@/lib/repository/staking.repository';
+import { collectedTransactions } from '@/lib/utils/stakingLedger';
 import { enrichLeveragedPositions, summarizeLeveragedPositions } from '@/lib/utils/leverage';
 
 const FX_TICKER = 'EURUSD';
@@ -34,15 +36,16 @@ export async function GET(request) {
     const maxSnapshots = parseIntParam(searchParams.get('maxSnapshots'), 0, 0);
     const onlyProgression = searchParams.get('onlyProgression') === '1';
 
-    const [userTransactions, snapshots] = await Promise.all([
+    const [userTransactions, stakingEvents, snapshots] = await Promise.all([
       findAllUserTransactions(auth.userId),
+      findStakingEventsByUser(auth.userId),
       // Con un máximo de puntos, el recorte lo hace la consulta: no se leen los que no se van a pintar
       maxSnapshots > 0
         ? findSampledSnapshotsByUser(auth.userId, { startDate, endDate, maxItems: maxSnapshots })
         : findSnapshotsByUser(auth.userId, { startDate, endDate }).then((rows) => rows.reverse()),
     ]);
 
-    const portfolio = buildPortfolio(userTransactions);
+    const portfolio = buildPortfolio(userTransactions, stakingEvents);
 
     // Cada punto lleva el P&L realizado acumulado hasta su fecha. El valor y el coste de un
     // snapshot solo describen las posiciones abiertas: sin esto, vender dentro del periodo
@@ -63,7 +66,8 @@ export async function GET(request) {
     const startTime = startDate ? startDate.getTime() : null;
     const endTime = endDate ? endDate.getTime() : null;
 
-    const transactionsForChart = userTransactions
+    // Las recompensas de staking sin recoger no son todavía operaciones de la cartera
+    const transactionsForChart = collectedTransactions(userTransactions, stakingEvents)
       .filter((tx) => {
         const txTime = toTime(tx.date);
         if (startTime !== null && txTime < startTime) return false;

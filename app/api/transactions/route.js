@@ -16,8 +16,14 @@ import { validateNewTransaction, TRANSACTION_TYPES } from '@/lib/validation/tran
 import { normalizeTicker, toValidDate } from '@/lib/validation/common';
 import { buildPortfolio, checkSellCoverage } from '@/lib/utils/portfolio';
 import { formatCoverageQuantity } from '@/lib/utils/transactionRules';
-import { StakingError, createSaleWithStaking, resolveSaleReward } from '@/lib/repository/staking.repository';
+import {
+  StakingError,
+  createSaleWithStaking,
+  findStakingEventsByUser,
+  resolveSaleReward,
+} from '@/lib/repository/staking.repository';
 import { validateSaleStaking } from '@/lib/validation/staking';
+import { uncollectedRewards } from '@/lib/utils/stakingLedger';
 
 function parseNonNegativeInt(value, fallback) {
   const number = parseInt(value ?? '', 10);
@@ -26,7 +32,8 @@ function parseNonNegativeInt(value, fallback) {
 
 /**
  * GET /api/transactions — transacciones del usuario (más recientes primero). Las ventas llevan lo que
- * se ganó o perdió con ellas (`gainLoss`, en USD, y `roi`).
+ * se ganó o perdió con ellas (`gainLoss`, en USD, y `roi`). Las recompensas de staking no salen hasta
+ * que se recogen, al retirar algo de ese staking.
  * Sin `limit` devuelve todas. Filtros: ticker, type, startDate, endDate, limit, offset.
  */
 export async function GET(request) {
@@ -45,13 +52,15 @@ export async function GET(request) {
       offset: parseNonNegativeInt(searchParams.get('offset'), 0),
     };
 
-    const [results, all] = await Promise.all([
-      findTransactionsByUser(auth.userId, filters),
+    const [all, stakingEvents] = await Promise.all([
       findAllUserTransactions(auth.userId),
+      findStakingEventsByUser(auth.userId),
     ]);
+    const uncollected = uncollectedRewards({ transactions: all, events: stakingEvents }).now;
+    const results = await findTransactionsByUser(auth.userId, { ...filters, excludeIds: [...uncollected] });
 
     // Con todo el historial, aunque se filtre: el coste de una venta sale de las compras anteriores
-    const trades = new Map(buildPortfolio(all).realizedTrades.map((trade) => [trade.transactionId, trade]));
+    const trades = new Map(buildPortfolio(all, stakingEvents).realizedTrades.map((trade) => [trade.transactionId, trade]));
 
     const assetInfo = await findAssetsByTickers(results.map((tx) => tx.assetTicker));
     const assetMap = new Map(assetInfo.map((asset) => [asset.ticker, asset]));
@@ -65,7 +74,7 @@ export async function GET(request) {
 
     return NextResponse.json({
       transactions,
-      total: all.length,
+      total: all.length - uncollected.size,
       limit: filters.limit,
       offset: filters.offset,
     });

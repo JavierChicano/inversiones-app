@@ -10,9 +10,11 @@ import {
   EXIT_LABEL,
   carriedLabel,
   directionClass,
+  entryLabel,
   formatShortWeekday,
   formatWeekday,
   formatWeight,
+  hasDividend,
   toneClass,
 } from './simulationText';
 
@@ -135,7 +137,7 @@ function PriceTrack({ bet, base, price, entered = null, waiting = false, dimmed 
               style={{ left: `${scale.at(pendingEntry)}%`, backgroundColor: RING }}
             />
           )}
-          {from !== null && <span title={`Entrada: ${formatPrice(entered)}`} className="absolute top-px -ml-px h-3 w-0.5 rounded-full bg-zinc-300" style={{ left: `${from}%` }} />}
+          {from !== null && <span title={`${entryLabel(bet)}: ${formatPrice(entered)}`} className="absolute top-px -ml-px h-3 w-0.5 rounded-full bg-zinc-300" style={{ left: `${from}%` }} />}
           <span
             title={`${entered === null ? 'Último precio' : 'Precio'}: ${formatPrice(price)}`}
             className="absolute top-0.5 -ml-[5px] h-2.5 w-2.5 rounded-full"
@@ -197,14 +199,20 @@ function BetDetail({ bet, reference, hasPrices, settled }) {
               ? settled
                 ? `Sin entrar: el precio no llegó a ${formatPrice(bet.entryLimit)}, así que ese dinero se quedó sin invertir. Cierre ${formatPrice(bet.close)}`
                 : `Sin entrar: el precio no ha llegado a ${formatPrice(bet.entryLimit)}, así que ese dinero está sin invertir. Último ${formatPrice(bet.close)}`
-              : `Entrada ${formatPrice(bet.entry)} · ${last} ${formatPrice(bet.close)}`}{' '}
+              : `${entryLabel(bet)} ${formatPrice(bet.entry)} · ${last} ${formatPrice(bet.close)}`}{' '}
             · rango {formatPrice(bet.low)} – {formatPrice(bet.high)}
             {orders.length > 0 && bet.filled !== false && ` · ${orders.join(' · ')}`}
           </p>
           {bet.exitReason && (
             <p className="text-xs tabular-nums text-zinc-400">
               {EXIT_LABEL[bet.exitReason]} ejecutado a {formatPrice(bet.exit)}
-              {bet.exitDate && ` el ${formatWeekday(bet.exitDate)}`}: cerrada. Sin esa orden {settled ? 'habría acabado' : 'iría'} en {formatSignedPercent(bet.withoutExitPct)}
+              {bet.exitDate && ` el ${formatWeekday(bet.exitDate)}`}: cerrada en {formatSignedPercent(bet.grossPct)} antes de comisiones. Sin esa orden{' '}
+              {settled ? 'habría acabado' : 'iría'} en {formatSignedPercent(bet.withoutExitPct)}
+            </p>
+          )}
+          {hasDividend(bet) && (
+            <p className="text-xs tabular-nums text-zinc-400">
+              {bet.dividendPct > 0 ? 'Cobró' : 'Pagó'} dividendo: {formatSignedPercent(bet.dividendPct)}, ya incluido en el resultado
             </p>
           )}
           {bet.orderPending && (
@@ -269,7 +277,7 @@ function BetRow({ bet, reference, settled, open, onToggle }) {
           )}
           {bet.orderPending && <span className={`${CHIP} bg-amber-400/15 text-amber-200`}>Por confirmar</span>}
           {bet.keptPct > 0 && (
-            <span className={`${CHIP} bg-zinc-700/50 text-zinc-300`} title="El modelo la repitió la semana siguiente: no se vendió al cierre">
+            <span className={`${CHIP} bg-zinc-700/50 text-zinc-300`} title="El modelo la repitió la semana siguiente: no se vendió ni pagó comisión">
               {bet.keptPct >= 99.5 ? 'Se mantiene' : 'Se mantiene en parte'}
             </span>
           )}

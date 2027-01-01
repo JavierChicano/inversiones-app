@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulación IA · Informe de la semana de prueba</title>
+<style>
+  :root { --bg:#09090b; --card:#111113; --line:#27272a; --line2:#3f3f46; --text:#fafafa; --t2:#a1a1aa; --t3:#71717a; --pos:#10b981; --neg:#ef4444; --warn:#fbbf24; --stop:#fb7185; --target:#34d399; --entry:#7dd3fc; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:1180px; margin:0 auto; padding:32px 20px 90px; }
+  h1 { font-size:30px; margin:10px 0 6px; letter-spacing:-.02em; line-height:1.2; }
+  h2 { font-size:21px; margin:56px 0 8px; letter-spacing:-.01em; }
+  h3 { font-size:16px; margin:0; }
+  p { margin:8px 0; color:var(--t2); max-width:80ch; }
+  p strong, li strong, td strong { color:var(--text); font-weight:600; }
+  ul { margin:8px 0; padding-left:20px; color:var(--t2); max-width:80ch; } li { margin:5px 0; }
+  a { color:#7dd3fc; text-decoration:none; } a:hover { text-decoration:underline; }
+  .sub { color:var(--t3); font-size:13px; }
+  .tag { display:inline-block; font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; border-radius:999px; padding:2px 9px; border:1px solid var(--line2); color:var(--t2); }
+  .lead { font-size:17px; color:#d4d4d8; max-width:76ch; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; }
+  .pos { color:var(--pos); } .neg { color:var(--neg); } .neu { color:#d4d4d8; }
+  .num { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:3px; flex:none; }
+  .who { display:inline-flex; align-items:center; gap:8px; font-weight:600; }
+  .note { font-size:13px; color:var(--t3); max-width:86ch; }
+  .warnbox { border:1px solid rgba(251,191,36,.3); background:rgba(251,191,36,.07); color:#fde68a; border-radius:10px; padding:10px 14px; font-size:13.5px; max-width:86ch; margin:14px 0; }
+
+  /* Clasificación */
+  .rank { padding:18px 20px; margin-top:16px; }
+  .rank-row { display:grid; grid-template-columns:150px 1fr 84px 96px; align-items:center; gap:12px; padding:7px 0; }
+  .rank-row + .rank-row { border-top:1px solid rgba(39,39,42,.6); }
+  .track { position:relative; height:14px; }
+  .track .zero { position:absolute; right:0; top:-4px; bottom:-4px; width:1px; background:var(--line2); }
+  .track .bar { position:absolute; right:1px; top:2px; height:10px; border-radius:4px 0 0 4px; }
+  .rank-head { display:grid; grid-template-columns:150px 1fr 84px 96px; gap:12px; font-size:12px; color:var(--t3); padding-bottom:6px; }
+  .rank-head span:nth-child(n+3), .rank-row .num { text-align:right; }
+
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th { font-size:12px; font-weight:500; color:var(--t3); text-align:right; padding:10px 14px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  td { padding:10px 14px; text-align:right; border-bottom:1px solid rgba(39,39,42,.55); color:#d4d4d8; }
+  tr:last-child td { border-bottom:0; }
+  .tablecard { overflow-x:auto; margin-top:14px; }
+
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-top:16px; }
+  .tile { padding:16px 18px; }
+  .tile b { display:block; font-size:26px; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .tile span { font-size:13px; color:var(--t2); }
+
+  /* Modelo a modelo */
+  .model { margin-top:22px; padding:20px; }
+  .model-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px; }
+  .model-head .big { margin-left:auto; font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .facts { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:13px; color:var(--t2); margin:8px 0 4px; }
+  .facts b { color:#e4e4e7; font-weight:600; font-variant-numeric:tabular-nums; }
+  .bet { display:grid; grid-template-columns:170px minmax(0,1fr) 270px; gap:18px; padding:16px 0; border-top:1px solid rgba(39,39,42,.7); align-items:start; }
+  .bet:first-of-type { margin-top:14px; }
+  .bet .tk { font-size:17px; font-weight:700; }
+  .chip { display:inline-block; font-size:11px; font-weight:600; border-radius:5px; padding:1px 6px; }
+  .chip.long { background:rgba(16,185,129,.15); color:#6ee7b7; } .chip.short { background:rgba(244,63,94,.15); color:#fda4af; }
+  .chip.kind { border:1px solid var(--line2); color:var(--t2); font-weight:500; }
+  .bet .meta { font-size:12.5px; color:var(--t3); margin-top:6px; line-height:1.5; }
+  .bet .res { font-size:17px; font-weight:700; margin-top:8px; }
+  .verdict { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; border-radius:999px; padding:2px 10px; border:1px solid; margin-bottom:8px; }
+  .verdict.ok { color:#6ee7b7; border-color:rgba(16,185,129,.4); background:rgba(16,185,129,.08); }
+  .verdict.ko { color:#fca5a5; border-color:rgba(239,68,68,.4); background:rgba(239,68,68,.08); }
+  .verdict.mix { color:#fde68a; border-color:rgba(251,191,36,.4); background:rgba(251,191,36,.08); }
+  .verdict.out { color:#d4d4d8; border-color:var(--line2); background:rgba(63,63,70,.25); }
+  .thesis { margin:0 0 8px; padding-left:12px; border-left:2px solid var(--line2); color:#d4d4d8; font-size:14px; max-width:none; }
+  .what { font-size:14px; margin:0; max-width:none; }
+  .what b { color:var(--t3); font-weight:600; font-size:12px; letter-spacing:.03em; text-transform:uppercase; display:block; margin-bottom:2px; }
+  .chart svg { display:block; width:100%; height:auto; }
+  .chart .cap { font-size:11.5px; color:var(--t3); margin-top:2px; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:12.5px; color:var(--t2); margin-top:12px; }
+  .legend i { display:inline-block; vertical-align:middle; margin-right:6px; }
+  .checks { list-style:none; padding:0; max-width:none; } .checks li { display:grid; grid-template-columns:24px 1fr; gap:8px; padding:9px 0; border-top:1px solid rgba(39,39,42,.6); margin:0; }
+  .checks li:first-child { border-top:0; } .checks .ic { font-weight:700; } .checks .y { color:var(--pos); } .checks .w { color:var(--warn); }
+  .src { font-size:13px; } .src li { margin:3px 0; }
+  @media (max-width:900px) { .bet { grid-template-columns:1fr; gap:10px; } .rank-row, .rank-head { grid-template-columns:96px 1fr 72px; } .rank-row .cap, .rank-head .cap { display:none; } }
+</style>
+</head><body>
+<div class="wrap">
+
+  <span class="tag">Informe · 1 ene 2027</span>
+  <h1>Simulación IA: la semana de prueba</h1>
+  <p class="sub">Del lunes 28 al jueves 31 de diciembre de 2026 · 4 sesiones · datos de la ronda liquidada en Turso, calculados con el mismo código de la app</p>
+
+  <p class="lead">Nadie ganó dinero: la bolsa bajó las cuatro sesiones. Pero dos de los cuatro modelos perdieron menos que el S&amp;P 500. Claude acabó en <strong id="l-claude"></strong> y Gemini en <strong id="l-gemini"></strong>; el índice, en <strong id="l-sp"></strong>; Grok en <strong id="l-grok"></strong>, ChatGPT en <strong id="l-chatgpt"></strong> y tu cartera real en <strong id="l-tu"></strong>.</p>
+
+  <div class="warnbox">El participante «Claude» declara ser el mismo modelo que ha escrito este informe (Claude Fable 5.2). Las cifras salen del cálculo de la app, que he repasado a mano apuesta por apuesta; el juicio sobre cada tesis es mío y puedes contrastarlo con los precios y las fuentes del final.</div>
+  <div class="warnbox" id="nota-reglas"><strong style="color:#fef3c7">Después de este informe cambió la contabilidad.</strong> Estas cifras son las de las reglas con las que se jugó la semana, que daban por vendido el jueves todo lo que seguía abierto. Con la regla nueva (la venta paga cuando se vende) y el dividendo de SMH, la app enseña ahora Claude −0,42 %, Gemini −1,26 %, Grok −2,44 % y ChatGPT −2,52 %. El orden y las conclusiones no cambian.</div>
+
+  <h2>Cómo quedaron</h2>
+  <p>Resultado neto de la semana, después de comisiones. El S&amp;P 500 y tu cartera no pagan comisión.</p>
+  <div class="card rank" id="rank"></div>
+  <p class="note">«Tú» es tu cartera de contado entre la foto de las 15:00 del lunes y la de las 23:00 del jueves, hora de Madrid, aplicada a 1.000 $. Esta semana quedó por detrás de los cuatro modelos y del índice.</p>
+
+  <h2>Qué pasó en el mercado</h2>
+  <ul>
+    <li><strong>Cuatro caídas seguidas.</strong> El S&amp;P 500 bajó cada día y cerró 2026 en 7.265,61 puntos; fue también su cuarto mes seguido en rojo. El «rally de fin de año» no apareció. <span class="sub">[1][2][3]</span></li>
+    <li><strong>La ley de chips entró en vigor.</strong> Trump dijo el domingo 27 que no la firmaría ni la vetaría, así que es ley desde el 1 de enero. China prometió «contramedidas decididas», pero en la semana <strong>no anunció ninguna restricción a las tierras raras</strong>. <span class="sub">[4][5][6]</span></li>
+    <li><strong>El lunes los semiconductores rebotaron</strong> en vez de caer: el índice del sector subió un 0,8 % y los fabricantes de equipos (Lam Research, ASML) lideraron la subida; un analista restó importancia al efecto de la ley. De martes a jueves volvieron a bajar. <span class="sub">[7][8]</span></li>
+    <li><strong>Actas duras de la Fed el miércoles 30:</strong> «casi todos» los miembros ven necesarias más subidas de tipos. El bono a 10 años siguió por encima del 5 % y el jueves las rentabilidades volvieron a subir. <span class="sub">[9][10][2]</span></li>
+    <li><strong>El petróleo saltó el jueves</strong> por la tensión con Irán. <span class="sub">[2][11]</span></li>
+    <li><strong>La taquilla de Navidad fue la segunda mejor de la historia</strong>, por detrás de 2015. <span class="sub">[12]</span></li>
+  </ul>
+  <p class="note">Un detalle que no entra en el resultado de nadie: el lunes la bolsa ya abrió un 0,5 % por debajo del cierre del jueves 24 (SPY pasó de 740,23 a 736,55 $). Como todos entran en la apertura, ese hueco no lo sufre ningún modelo ni la referencia.</p>
+
+  <h2>Por qué quedaron así: selección, comisiones y órdenes</h2>
+  <p>He recalculado la semana quitando piezas. «Solo la selección» es lo que habrían hecho los activos, direcciones y pesos que eligió cada uno, entrando todo en la apertura del lunes, sin órdenes y sin comisión. A partir de ahí se suma lo que costaron las comisiones y lo que pusieron o quitaron sus órdenes.</p>
+  <div class="card tablecard"><table id="decomp"></table></div>
+  <p class="note">En Claude las órdenes de entrada suman cero porque se compensan: la de SOXX le dejó fuera de un corto que ganó y la de SPY le hizo comprar un 1,4 % más barato.</p>
+  <ul>
+    <li><strong>Por selección, tres de los cuatro lo hicieron mejor que el índice</strong> (que hizo <span id="t-sp"></span>). Solo Grok, que compró el propio índice con algo más de riesgo, quedó por debajo.</li>
+    <li><strong>La comisión se comió medio punto a todos.</strong> Rotar la cartera entera cuesta un 0,5 % por semana; en un año de 52 semanas serían unos 23 puntos. El S&amp;P 500 no lo paga.</li>
+    <li><strong>Las órdenes solo decidieron la semana de ChatGPT</strong>: sus entradas limitadas le ahorraron 0,8 puntos y sus stops le costaron 1,9. Sin stops habría quedado segundo.</li>
+  </ul>
+
+  <h2>Cómo juega cada uno</h2>
+  <p>Con una semana no se puede decir quién invierte mejor, pero sí cómo se comporta cada modelo. Esto sí es un dato.</p>
+  <div class="card tablecard"><table id="style"></table></div>
+  <p class="note">«Stop» y «objetivo»: a qué distancia los puso de su precio de entrada (en la que no entró, del precio de su orden), del más cercano al más lejano. «En bolsa» es cuánto capital llegó a estar invertido, largo y corto.</p>
+
+  <h2>Modelo a modelo, tesis a tesis</h2>
+  <p>Cada apuesta con su tesis tal como la escribió el modelo, lo que pasó y mi veredicto. En el gráfico, cada vela es una sesión (hueca si subió, rellena si bajó), y el punto de la izquierda es el cierre del jueves 24.</p>
+  <div class="legend">
+    <span><i style="width:18px;border-top:2px dashed var(--stop)"></i>Stop</span>
+    <span><i style="width:18px;border-top:2px dashed var(--target)"></i>Objetivo</span>
+    <span><i style="width:18px;border-top:2px dashed var(--entry)"></i>Orden de entrada</span>
+    <span><i style="width:9px;height:9px;border-radius:50%;background:#fafafa"></i>Entra</span>
+    <span><i style="width:9px;height:9px;border:2px solid #fafafa;transform:rotate(45deg)"></i>Sale</span>
+  </div>
+  <div id="models"></div>
+
+  <h2>Lo que se repite</h2>
+  <div class="tiles" id="tiles"></div>
+  <ul>
+    <li><strong>Cuatro modelos, dos ideas.</strong> Grok y Gemini apostaron por el rally de fin de año con ETF de índice (entre el 80 y el 100 % de la cartera). Claude y ChatGPT jugaron la ley de chips: cortos en semiconductores y largos en MP Materials. Ninguno buscó otra cosa.</li>
+    <li><strong>Llegaron tarde a sus propias noticias.</strong> MP ya había subido un 18 % la semana anterior, Cinemark un 7 % y Lam Research había caído un 9 %. Las tesis eran ciertas, pero el precio ya las tenía dentro: las dos que compraban una subida previa (MP, Cinemark) perdieron.</li>
+    <li><strong>Ganó lo que iba contra el mercado.</strong> Las tres apuestas en verde fueron dos cortos (SMH, TLT) y el sector de energía. De los once largos ejecutados, solo XLE acabó en positivo.</li>
+    <li><strong>Los objetivos quedaron lejos para cuatro días.</strong> Ninguno de los once se ejecutó. Dos precios objetivo se tocaron el jueves (Lam Research y SOXX), pero en posiciones que ya no estaban vivas: una la había sacado el stop y la otra no llegó a entrar.</li>
+    <li><strong>Los stops, repartidos:</strong> dos ahorraron 0,2 puntos cada uno (SPY de Grok, Cinemark) y dos costaron (0,4 en QQQ y 5,6 en Lam Research).</li>
+  </ul>
+
+  <h2>Cómo funcionó la herramienta</h2>
+  <div class="card" style="padding:6px 20px;margin-top:14px">
+    <ul class="checks">
+      <li><span class="ic y">✓</span><span><strong>Las cuatro respuestas se importaron</strong> con el prompt v4, con modelo y esfuerzo declarados, y todos los activos quedaron clasificados como acción o ETF.</span></li>
+      <li><span class="ic y">✓</span><span><strong>El cálculo cuadra.</strong> He repasado las 15 apuestas contra las barras diarias: precio de entrada, órdenes y comisiones coinciden con las reglas. De las 7 órdenes de entrada, 3 se ejecutaron en la apertura, 3 más tarde a su precio y 1 no entró; de los 12 stops, 4 se ejecutaron.</span></li>
+      <li><span class="ic y">✓</span><span><strong>La semana se liquidó sola</strong> al abrir la página el 1 de enero a las 11:41, con la referencia del S&amp;P 500 y la de tu cartera.</span></li>
+      <li><span class="ic y">✓</span><span><strong>El prompt de la semana siguiente ya trae el historial de cada modelo:</strong> capital, resultado frente al índice, sus apuestas con precios y cómo salieron, y las posiciones que puede mantener.</span></li>
+      <li><span class="ic w">!</span><span><strong>No cuenta los dividendos.</strong> SMH repartió 0,1696 $ el día 29: el corto de Claude debería haberlo pagado y se lo ahorró (un 0,04 % de esa apuesta, 8 centavos). Esta vez es nada; con ETF de bonos o en semanas de reparto del SPY serán décimas.</span></li>
+      <li><span class="ic w">!</span><span><strong>El resultado de una semana ya liquidada se mueve al importar la siguiente.</strong> Ahora se calcula como si se vendiera todo; cuando el modelo repite una posición se le devuelve esa comisión. Con las semanas de ejemplo del cuaderno, Gemini pasa de −1,50 % a −1,26 % en esta misma semana.</span></li>
+      <li><span class="ic w">!</span><span><strong>No todos respondieron con la misma información.</strong> Grok, Gemini y Claude se importaron el domingo entre las 19:34 y las 19:53; ChatGPT, el lunes a las 9:39, con las noticias del domingo por la noche.</span></li>
+      <li><span class="ic w">!</span><span><strong>El modelo que se declara puede no ser el que crees.</strong> Gemini dice ser «gemini-3-flash-preview» con esfuerzo bajo. La app guarda lo que el modelo dice de sí mismo, no lo que tú elegiste.</span></li>
+      <li><span class="ic w">!</span><span><strong>El historial del prompt no incluye la tesis</strong> ni qué habría pasado sin la orden que cerró la apuesta. El modelo ve sus números, no sus razones.</span></li>
+      <li><span class="ic w">!</span><span><strong>Sin estrenar:</strong> el detalle minuto a minuto (ningún día hubo duda de orden entre stop y objetivo) y las posiciones mantenidas de una semana a otra. Lo segundo lo he probado con ocho semanas de ejemplo en una copia de la app y funciona; lo primero sigue sin verse con datos reales.</span></li>
+    </ul>
+  </div>
+
+  <h2>Qué dice una semana y qué no</h2>
+  <ul>
+    <li><strong>No dice quién invierte mejor.</strong> Son cuatro sesiones, en semana de festivos y con poca liquidez. El orden de llegada se explica casi entero por cuánto dinero tenía cada uno expuesto a una bolsa que cayó, no por acertar más.</li>
+    <li><strong>Sí dice cómo juega cada uno</strong> y dónde pierde dinero el formato: comisiones por rotar, stops cortos en acciones que se mueven un 5 % en un día y objetivos pensados para más de una semana.</li>
+    <li><strong>Para comparar modelos hacen falta meses.</strong> La propia pantalla ya avisa de que con menos de 12 semanas las diferencias son sobre todo suerte.</li>
+  </ul>
+  <h2>Qué se cambió después</h2>
+  <p>A partir de este análisis, el 1 de enero de 2027 se aplicaron estos cambios a la simulación. Los avisos de «Cómo funcionó la herramienta» quedan resueltos con ellos, salvo los dos que siguen sin estrenar.</p>
+  <ul>
+    <li><strong>Dividendos.</strong> Se piden a Alpaca con los precios: el largo que tenía la posición la víspera los cobra, el corto los paga y el S&amp;P 500 cobra los suyos.</li>
+    <li><strong>La venta paga cuando se vende.</strong> Al cierre no se vende nada: lo que un modelo mantiene no paga comisión, y lo que no repite se vende al empezar la semana siguiente y paga ahí. Una semana liquidada ya no cambia.</li>
+    <li><strong>El historial del prompt lleva las razones.</strong> Las cuatro últimas semanas van contadas apuesta a apuesta: la tesis, las órdenes, el día de entrada y de salida y cómo habría acabado sin la orden que la cerró.</li>
+    <li><strong>Notas del modelo.</strong> Cada respuesta puede traer unas notas que el modelo se deja para la semana siguiente. Vuelven en su prompt y se ven en su tarjeta.</li>
+    <li><strong>Dos aclaraciones en las reglas:</strong> lo que cuesta rotar toda la cartera y cuándo tiene sentido fijar un precio de entrada.</li>
+    <li><strong>Cuándo y a qué modelo se preguntó:</strong> hora de importación en cada tarjeta, el modelo y el modo que se eligió, y un aviso si entre la primera respuesta y la última pasan más de seis horas.</li>
+    <li><strong>Comisiones y órdenes a la vista,</strong> en la clasificación y al pie de cada tarjeta.</li>
+    <li><strong>Historial de una fila por semana,</strong> con el resultado de cada participante y el detalle al pulsar.</li>
+  </ul>
+  <p>Los datos de esta semana de prueba se borraron de la base ese mismo día para empezar 2027 de cero: la primera semana que cuenta es la del 4 al 8 de enero. Este informe es lo que queda de ella.</p>
+
+  <h2>Fuentes</h2>
+  <ol class="src">
+    <li><a href="https://stockanalysis.com/news/sp-500-ends-2026-weakest-year-since-2022/">S&amp;P 500 ends 2026 up 6.1% in weakest year since 2022 after fourth straight daily loss</a> · StockAnalysis</li>
+    <li><a href="https://finance.yahoo.com/markets/stocks/articles/stocks-slide-end-bumpy-2026-215406862.html">Stocks slide to end a bumpy 2026</a> · Yahoo Finance</li>
+    <li><a href="https://www.ctvnews.ca/business/article/wall-streets-losses-mount-in-final-stretch-of-2026-as-us-stocks-fall-for-third-straight-day/">Wall Street's losses mount in final stretch of 2026</a> · AP, en CTV News</li>
+    <li><a href="https://spectrumlocalnews.com/snplus/politics/2026/12/28/chip-export-controls-to-become-law-without-trump-signature">Chip export controls to become law without Trump signature</a> · Spectrum News</li>
+    <li><a href="https://scmp.com/tech/tech-war/article/3379576/inside-new-us-chip-bill-what-it-targets-how-china-might-retaliate-and-whats-next">Inside new US chip bill: what it targets, how China might retaliate</a> · South China Morning Post</li>
+    <li><a href="https://leprivatebanker.com/2026/12/31/chips-cars-and-rare-earths-the-u-s-china-standoff-move-by-move-as-the-chip-curbs-become-law/">Chips, Cars and Rare Earths: the U.S.-China standoff, move by move</a> · The Private Banker</li>
+    <li><a href="https://thecompanychronicle.com/story/stocks-close-chip-index-rises-cuba-china-curbs-december-28-2026">Stocks close lower on Cuba and China curbs, but the chip index rose 0.8%</a> · The Company Chronicle</li>
+    <li><a href="https://finance.yahoo.com/technology/articles/chip-shares-fall-strict-u-115939938.html">U.S. chip stocks claw back losses to end session higher</a> · Yahoo Finance</li>
+    <li><a href="https://pro.thestreet.com/market-commentary/fed-minutes-almost-all-see-more-hikes-but-they-dont-say-when">Fed minutes: almost all see more hikes, but they don't say when</a> · TheStreet Pro</li>
+    <li><a href="https://political.org/2026/12/29/treasury-yields-edge-higher-as-traders-weigh-january-fed-hike/">Treasury yields edge higher as traders weigh January Fed hike</a> · Political.org</li>
+    <li><a href="https://energynews.pro/en/brent-rebounds-after-revolutionary-guards-report-tankers-hit-mines-in-hormuz">Brent rebounds after Revolutionary Guards report tankers hit mines in Hormuz</a> · Energy News</li>
+    <li><a href="https://www.boxofficepro.com/weekend-box-office-doomsday-delivers-a-very-green-christmas/">Weekend box office: Doomsday delivers a very green Christmas</a> · Box Office Pro</li>
+  </ol>
+  <p class="note">Los precios (aperturas, máximos, mínimos, cierres y el dividendo de SMH) son de Alpaca, el mismo proveedor que usa la app. Las noticias las he leído a través de un buscador, en resumen: sirven para situar cada tesis, no como cita literal.</p>
+</div>
+
+<script>
+const D = {"week":{"first":"2026-12-28","last":"2026-12-31","sessions":4},"sp":{"entry":736.55,"close":723.41,"pct":-1.7839929400583765,"prev":740.23,"capital":982.1600705994163},"tu":{"pct":-2.7894906607599275,"capital":972.1050933924007},"models":[{"key":"claude","name":"Claude","color":"#e76624","version":"Claude Fable 5.2 (claude-fable-5-2)","effort":"xhigh","imported":"2026-12-27T18:53:14.000Z","net":-0.6361411449748444,"capital":993.6385885502516,"won":2,"total":5,"longW":70,"shortW":20,"idleW":10,"fees":0.4442920413275986,"sel":-0.14534699038821763,"feeAll":-0.4925728063703616,"entryFx":0.0017786517837348192,"exitFx":0,"bets":[{"t":"MP","ty":"STOCK","d":"LONG","w":15,"c":6,"el":44.8,"st":36.4,"tg":49.8,"th":"Ley de control de chips: el plazo de firma de Trump vence el 1-ene y Pekín ya promete represalias; Reuters apunta a vetos de tierras raras. MP es el productor de EE. UU. que más reacciona. Entrada con tope para no perseguir un hueco alcista.","prev":41.56,"open":43,"high":44.7295,"low":40.59,"close":42.14,"entry":43,"fillDate":"2026-12-28","exit":42.14,"reason":null,"exitDate":null,"filled":true,"gross":-2.0000000000000018,"net":-2.488778054862828,"wo":null,"contrib":-0.3733167082294242,"bars":[{"d":"2026-12-28","o":43,"h":43.73,"l":40.59,"c":42.09},{"d":"2026-12-29","o":42.5,"h":44.7295,"l":42.17,"c":42.77},{"d":"2026-12-30","o":42.4,"h":42.81,"l":41.26,"c":42.05},{"d":"2026-12-31","o":42.82,"h":43.85,"l":41.5101,"c":42.14}]},{"t":"SMH","ty":"ETF","d":"SHORT","w":20,"c":6,"el":441,"st":472.4,"tg":423,"th":"Firma inminente de la ley de exportación de chips (plazo 1-ene) y represalia china anunciada; Megaspeed imputada el lunes, actas duras de la Fed el miércoles y ventas fiscales hasta el 31. Semis bajo sus medias de 50 y 200 con máximos decrecientes.","prev":448.65,"open":442.5,"high":453.79,"low":427.43,"close":431.04,"entry":442.5,"fillDate":"2026-12-28","exit":431.04,"reason":null,"exitDate":null,"filled":true,"gross":2.5898305084745665,"net":2.0963050847457643,"wo":null,"contrib":0.41926101694915285,"bars":[{"d":"2026-12-28","o":442.5,"h":453.79,"l":440.48,"c":451.88},{"d":"2026-12-29","o":447.55,"h":451.075,"l":442.55,"c":444.03},{"d":"2026-12-30","o":446.93,"h":447.84,"l":433.95,"c":437.14},{"d":"2026-12-31","o":435.065,"h":437.6,"l":427.43,"c":431.04}]},{"t":"SOXX","ty":"ETF","d":"SHORT","w":10,"c":5,"el":145.4,"st":149.6,"tg":134.4,"th":"Segundo tramo corto solo si hay rebote: vender el cierre del hueco bajista del 22-dic, justo bajo la media de 50 sesiones (146,5), antes de que venza el plazo de la ley de chips. Stop sobre el máximo del 17-dic (149,05).","prev":141.76,"open":139.3,"high":143.425,"low":134.345,"close":135.67,"entry":null,"fillDate":null,"exit":null,"reason":null,"exitDate":null,"filled":false,"gross":null,"net":0,"wo":null,"contrib":0,"bars":[{"d":"2026-12-28","o":139.3,"h":143.425,"l":138.8,"c":142.61},{"d":"2026-12-29","o":141.045,"h":142.29,"l":139.38,"c":139.97},{"d":"2026-12-30","o":140.89,"h":141.27,"l":136.73,"c":137.82},{"d":"2026-12-31","o":136.93,"h":137.82,"l":134.345,"c":135.67}]},{"t":"RSP","ty":"ETF","d":"LONG","w":25,"c":5,"el":null,"st":211.4,"tg":223.4,"th":"Pata larga que neutraliza la beta de los cortos en semis: impulso de amplitud (438 valores del S&P al alza el 24-dic), equiponderado líder de 2026 con poco peso en chips y estacionalidad de fin de año. Objetivo en la resistencia de noviembre.","prev":217.85,"open":217.36,"high":217.9199,"low":212.18,"close":213.32,"entry":217.36,"fillDate":"2026-12-28","exit":213.32,"reason":null,"exitDate":null,"filled":true,"gross":-1.8586676481413433,"net":-2.348150602514698,"wo":null,"contrib":-0.5870376506286745,"bars":[{"d":"2026-12-28","o":217.36,"h":217.9199,"l":217.01,"c":217.72},{"d":"2026-12-29","o":217.62,"h":217.64,"l":216.72,"c":217.38},{"d":"2026-12-30","o":217.3,"h":217.67,"l":214.8,"c":215.38},{"d":"2026-12-31","o":214.93,"h":215.1,"l":212.18,"c":213.32}]},{"t":"XLE","ty":"ETF","d":"LONG","w":15,"c":5,"el":null,"st":59.55,"tg":65.4,"th":"Irán afirma este domingo que cuatro petroleros chocaron con minas en Ormuz, con el Brent cerca de 88-90 $. Energía es el sector líder de 2026 (+39 %), favorecido por el maquillaje de carteras de fin de año y un PCE subyacente en máximos de 3 años.","prev":62.08,"open":62.29,"high":63.4,"low":62.1,"close":62.74,"entry":62.29,"fillDate":"2026-12-28","exit":62.74,"reason":null,"exitDate":null,"filled":true,"gross":0.7224273559158778,"net":0.2200711097517294,"wo":null,"contrib":0.03301066646275941,"bars":[{"d":"2026-12-28","o":62.29,"h":62.505,"l":62.1,"c":62.3},{"d":"2026-12-29","o":62.58,"h":63.19,"l":62.485,"c":63.11},{"d":"2026-12-30","o":62.77,"h":62.95,"l":62.49,"c":62.67},{"d":"2026-12-31","o":63.315,"h":63.4,"l":62.49,"c":62.74}]},{"t":"SPY","ty":"ETF","d":"LONG","w":15,"c":4,"el":726,"st":711,"tg":null,"th":"Orden condicional: comprar solo una caída de ~2 % si la represalia china sacude al mercado, buscando el rebote de Año Nuevo con la tregua comercial prorrogada hasta julio. Si no hay caída, este capital queda en liquidez y no paga comisión.","prev":740.23,"open":736.55,"high":739.12,"low":718.71,"close":723.41,"entry":726,"fillDate":"2026-12-31","exit":723.41,"reason":null,"exitDate":null,"filled":true,"gross":-0.3567493112947684,"net":-0.853723130191042,"wo":null,"contrib":-0.1280584695286563,"bars":[{"d":"2026-12-28","o":736.55,"h":739.12,"l":734.78,"c":738.58},{"d":"2026-12-29","o":737.67,"h":738.67,"l":734.55,"c":736.27},{"d":"2026-12-30","o":736.42,"h":736.9763,"l":726.931,"c":729.61},{"d":"2026-12-31","o":728.3,"h":729.1799,"l":718.71,"c":723.41}]}]},{"key":"gemini","name":"Gemini","color":"#9887ef","version":"gemini-3-flash-preview","effort":"bajo","imported":"2026-12-27T18:47:09.000Z","net":-1.4996560592204222,"capital":985.0034394077958,"won":1,"total":3,"longW":80,"shortW":20,"idleW":0,"fees":0.4903062569791561,"sel":-1.0093498022412661,"feeAll":-0.4903062569791561,"entryFx":0,"exitFx":0,"bets":[{"t":"SPY","ty":"ETF","d":"LONG","w":50,"c":7,"el":null,"st":null,"tg":null,"th":"Estacionalidad de fin de año y cierre de ejercicio del 28 al 31 de diciembre en Wall Street; entrada a apertura y mantenimiento hasta el cierre del jueves.","prev":740.23,"open":736.55,"high":739.12,"low":718.71,"close":723.41,"entry":736.55,"fillDate":"2026-12-28","exit":723.41,"reason":null,"exitDate":null,"filled":true,"gross":-1.7839929400583765,"net":-2.273848336866069,"wo":null,"contrib":-1.1369241684330345,"bars":[{"d":"2026-12-28","o":736.55,"h":739.12,"l":734.78,"c":738.58},{"d":"2026-12-29","o":737.67,"h":738.67,"l":734.55,"c":736.27},{"d":"2026-12-30","o":736.42,"h":736.9763,"l":726.931,"c":729.61},{"d":"2026-12-31","o":728.3,"h":729.1799,"l":718.71,"c":723.41}]},{"t":"QQQ","ty":"ETF","d":"LONG","w":30,"c":6,"el":null,"st":null,"tg":null,"th":"Exposición a tecnología de gran capitalización durante la última semana del año con menor liquidez y sesgo alcista habitual.","prev":680.84,"open":676.189,"high":679.38,"low":656.97,"close":662.52,"entry":676.189,"fillDate":"2026-12-28","exit":662.52,"reason":null,"exitDate":null,"filled":true,"gross":-2.0214762440678546,"net":-2.5101471854939494,"wo":null,"contrib":-0.7530441556481848,"bars":[{"d":"2026-12-28","o":676.189,"h":679.38,"l":672.19,"c":678.67},{"d":"2026-12-29","o":676.47,"h":679.33,"l":673.295,"c":674.72},{"d":"2026-12-30","o":676.37,"h":677.92,"l":665.42,"c":669.63},{"d":"2026-12-31","o":668.32,"h":669.53,"l":656.97,"c":662.52}]},{"t":"TLT","ty":"ETF","d":"SHORT","w":20,"c":5,"el":null,"st":null,"tg":null,"th":"Cobertura táctica contra repuntes de tires en bonos largos en el rebalanceo de cierre de año.","prev":79.67,"open":79.74,"high":79.875,"low":77.79,"close":77.79,"entry":79.74,"fillDate":"2026-12-28","exit":77.79,"reason":null,"exitDate":null,"filled":true,"gross":2.4454477050413703,"net":1.9515613243039631,"wo":null,"contrib":0.3903122648607926,"bars":[{"d":"2026-12-28","o":79.74,"h":79.875,"l":79.49,"c":79.67},{"d":"2026-12-29","o":79.375,"h":79.5051,"l":79.265,"c":79.45},{"d":"2026-12-30","o":79.155,"h":79.439,"l":79.14,"c":79.17},{"d":"2026-12-31","o":78.265,"h":78.39,"l":77.79,"c":77.79}]}]},{"key":"grok","name":"Grok","color":"#d28e05","version":"Grok 4.5","effort":"alto","imported":"2026-12-27T18:34:10.000Z","net":-2.478739284316278,"capital":975.2126071568372,"won":0,"total":3,"longW":100,"shortW":0,"idleW":0,"fees":0.48882837451468264,"sel":-1.9968370593315243,"feeAll":-0.48879383012802036,"entryFx":0,"exitFx":0.006891605143266588,"bets":[{"t":"SPY","ty":"ETF","d":"LONG","w":55,"c":6,"el":null,"st":725,"tg":755,"th":"Santa rally histórico en ventana de fin de año + liquidez fina favorece alzas; FOMC minutes miércoles principal riesgo pero sesgo neutral-corto plazo.","prev":740.23,"open":736.55,"high":739.12,"low":718.71,"close":723.41,"entry":736.55,"fillDate":"2026-12-28","exit":725,"reason":"stop","exitDate":"2026-12-31","filled":true,"gross":-1.5681216482248295,"net":-2.0590537098296835,"wo":-1.7839929400583765,"contrib":-1.132479540406326,"bars":[{"d":"2026-12-28","o":736.55,"h":739.12,"l":734.78,"c":738.58},{"d":"2026-12-29","o":737.67,"h":738.67,"l":734.55,"c":736.27},{"d":"2026-12-30","o":736.42,"h":736.9763,"l":726.931,"c":729.61},{"d":"2026-12-31","o":728.3,"h":729.1799,"l":718.71,"c":723.41}]},{"t":"QQQ","ty":"ETF","d":"LONG","w":30,"c":5,"el":null,"st":660,"tg":700,"th":"Recuperación tech reciente y momentum post-rebote; menos expuesto a chips puros que SMH pese a riesgo export bill China.","prev":680.84,"open":676.189,"high":679.38,"low":656.97,"close":662.52,"entry":676.189,"fillDate":"2026-12-28","exit":660,"reason":"stop","exitDate":"2026-12-31","filled":true,"gross":-2.3941531139962335,"net":-2.8809653179164396,"wo":-2.0214762440678546,"contrib":-0.8642895953749319,"bars":[{"d":"2026-12-28","o":676.189,"h":679.38,"l":672.19,"c":678.67},{"d":"2026-12-29","o":676.47,"h":679.33,"l":673.295,"c":674.72},{"d":"2026-12-30","o":676.37,"h":677.92,"l":665.42,"c":669.63},{"d":"2026-12-31","o":668.32,"h":669.53,"l":656.97,"c":662.52}]},{"t":"IWM","ty":"ETF","d":"LONG","w":15,"c":5,"el":null,"st":258,"tg":275,"th":"Amplitud de mercado mejorando y small-caps se benefician de ventana estacional de fin de año en trading delgado.","prev":268.07,"open":267.23,"high":268.249,"low":258.08,"close":259.94,"entry":267.23,"fillDate":"2026-12-28","exit":259.94,"reason":null,"exitDate":null,"filled":true,"gross":-2.7279871271938094,"net":-3.213134323566902,"wo":null,"contrib":-0.4819701485350353,"bars":[{"d":"2026-12-28","o":267.23,"h":268.249,"l":266.595,"c":267.21},{"d":"2026-12-29","o":266.83,"h":267.69,"l":265.7,"c":266.58},{"d":"2026-12-30","o":266.71,"h":266.84,"l":261.495,"c":262.45},{"d":"2026-12-31","o":261.7,"h":262.24,"l":258.08,"c":259.94}]}]},{"key":"chatgpt","name":"ChatGPT","color":"#338ced","version":"GPT-6.3 Astra","effort":"Max","imported":"2026-12-28T08:39:40.000Z","net":-2.5832673951668106,"capital":974.1673260483319,"won":0,"total":3,"longW":65,"shortW":35,"idleW":0,"fees":0.49427305682242517,"sel":-0.9690555558212965,"feeAll":-0.4876135733108078,"entryFx":0.7696127818231702,"exitFx":-1.8962110478578764,"bets":[{"t":"CNK","ty":"STOCK","d":"LONG","w":40,"c":7,"el":40.15,"st":38.44,"tg":42.85,"th":"La taquilla navideña norteamericana alcanza los 275 millones de dólares estimados, su mejor Navidad desde 2015. Espero que las vacaciones escolares y el éxito de Avengers y Dune impulsen los ingresos de Cinemark hasta fin de año.","prev":39.92,"open":39.72,"high":40.21,"low":38.13,"close":38.36,"entry":39.72,"fillDate":"2026-12-28","exit":38.44,"reason":"stop","exitDate":"2026-12-31","filled":true,"gross":-3.2225579053373643,"net":-3.7052384145376704,"wo":-3.423967774420944,"contrib":-1.4820953658150682,"bars":[{"d":"2026-12-28","o":39.72,"h":40.21,"l":38.975,"c":39.23},{"d":"2026-12-29","o":39.21,"h":39.43,"l":38.95,"c":39.03},{"d":"2026-12-30","o":38.99,"h":39.53,"l":38.75,"c":38.95},{"d":"2026-12-31","o":38.65,"h":39.31,"l":38.13,"c":38.36}]},{"t":"LRCX","ty":"STOCK","d":"SHORT","w":35,"c":7,"el":178.6,"st":182.35,"tg":171.7,"th":"Trump confirmó el domingo que permitirá la aprobación definitiva de las restricciones a las exportaciones de semiconductores. China representa el 35 % de los ingresos trimestrales de Lam Research. Anticipo nuevas ventas ante el riesgo de perder pedidos.","prev":179.05,"open":176.84,"high":186.75,"low":170.61,"close":172.29,"entry":178.6,"fillDate":"2026-12-28","exit":182.35,"reason":"stop","exitDate":"2026-12-28","filled":true,"gross":-2.0996640537513933,"net":-2.6049132138857622,"wo":3.533034714445693,"contrib":-0.9117196248600167,"bars":[{"d":"2026-12-28","o":176.84,"h":186.75,"l":176.84,"c":185.93},{"d":"2026-12-29","o":182.59,"h":185.7,"l":180.4,"c":181.22},{"d":"2026-12-30","o":181.565,"h":182.2643,"l":174.77,"c":175.84},{"d":"2026-12-31","o":174.88,"h":176.4,"l":170.61,"c":172.29}]},{"t":"MP","ty":"STOCK","d":"LONG","w":25,"c":8,"el":42.25,"st":39.58,"tg":47.85,"th":"El riesgo de represalias chinas en tierras raras coincide con la ampliación de las restricciones del Pentágono sobre el origen de los imanes el 1 de enero. MP dispone de una cadena estadounidense integrada y podría atraer compras anticipadas esta semana.","prev":41.56,"open":43,"high":44.7295,"low":40.59,"close":42.14,"entry":42.25,"fillDate":"2026-12-28","exit":42.14,"reason":null,"exitDate":null,"filled":true,"gross":-0.2603550295858015,"net":-0.7578096179669203,"wo":null,"contrib":-0.18945240449173006,"bars":[{"d":"2026-12-28","o":43,"h":43.73,"l":40.59,"c":42.09},{"d":"2026-12-29","o":42.5,"h":44.7295,"l":42.17,"c":42.77},{"d":"2026-12-30","o":42.4,"h":42.81,"l":41.26,"c":42.05},{"d":"2026-12-31","o":42.82,"h":43.85,"l":41.5101,"c":42.14}]}]}]};
+
+const nf = (v, d = 2) => Math.abs(v).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' });
+const sign = (v) => (v > 0.004 ? '+' : v < -0.004 ? '−' : '');
+const pct = (v) => (v === null || v === undefined ? '–' : `${sign(v)}${nf(v)}\u00a0%`);
+const pts = (v) => `${sign(v)}${nf(v)}\u00a0pt`;
+const usd = (v, d = 2) => (v === null || v === undefined ? '–' : `${nf(v, d)}\u00a0$`);
+const tone = (v) => (v > 0.004 ? 'pos' : v < -0.004 ? 'neg' : 'neu');
+const el = (id) => document.getElementById(id);
+const day = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
+const dayOf = (key) => day.format(new Date(`${key}T00:00:00Z`)).replace(',', '');
+const moment = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
+const by = Object.fromEntries(D.models.map((m) => [m.key, m]));
+
+// --- Entradilla
+for (const m of D.models) el(`l-${m.key}`).textContent = pct(m.net);
+el('l-sp').textContent = pct(D.sp.pct);
+el('l-tu').textContent = pct(D.tu.pct);
+el('t-sp').textContent = pct(D.sp.pct);
+
+// --- Clasificación
+const everyone = [
+  ...D.models.map((m) => ({ name: m.name, color: m.color, pct: m.net, capital: m.capital })),
+  { name: 'S&P 500', color: '#a1a1aa', pct: D.sp.pct, capital: D.sp.capital, ref: true },
+  { name: 'Tú', color: '#d6409f', pct: D.tu.pct, capital: D.tu.capital, ref: true },
+].sort((a, b) => b.pct - a.pct);
+const worst = Math.min(...everyone.map((p) => p.pct));
+const scale = Math.ceil(Math.abs(worst) * 2) / 2;
+el('rank').innerHTML =
+  `<div class="rank-head"><span>Participante</span><span>Resultado de la semana (escala de −${nf(scale, 1)} % a 0 %)</span><span>Neto</span><span class="cap">Capital</span></div>` +
+  everyone.map((p) => `
+    <div class="rank-row" title="${p.name}: ${pct(p.pct)} · ${usd(p.capital)}">
+      <span class="who" style="${p.ref ? 'font-weight:400;color:#d4d4d8' : ''}"><i class="sw" style="background:${p.color}"></i>${p.name}</span>
+      <div class="track"><i class="zero"></i><i class="bar" style="width:${(Math.abs(p.pct) / scale) * 100}%;background:${p.color}"></i></div>
+      <span class="num ${tone(p.pct)}" style="font-weight:600">${pct(p.pct)}</span>
+      <span class="num cap">${usd(p.capital)}</span>
+    </div>`).join('');
+
+// --- Descomposición
+const delta = (v) => `<span class="num ${tone(v)}">${pts(v)}</span>`;
+el('decomp').innerHTML = `
+  <thead><tr><th>Modelo</th><th>Solo la selección</th><th>Comisiones</th><th>Órdenes de entrada</th><th>Stops y objetivos</th><th>Resultado neto</th><th>Frente al S&amp;P 500</th></tr></thead>
+  <tbody>${D.models.map((m) => `
+    <tr><td><span class="who"><i class="sw" style="background:${m.color}"></i>${m.name}</span></td>
+      <td class="num ${tone(m.sel)}">${pct(m.sel)}</td><td>${delta(m.feeAll)}</td><td>${delta(m.entryFx)}</td><td>${delta(m.exitFx)}</td>
+      <td class="num ${tone(m.net)}"><strong style="color:inherit">${pct(m.net)}</strong></td><td>${delta(m.net - D.sp.pct)}</td></tr>`).join('')}
+  </tbody>`;
+
+// --- Estilo de cada modelo
+const avg = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
+const dist = (bet, level) => (level ? Math.abs(level / (bet.entry ?? bet.el ?? bet.prev) - 1) * 100 : null);
+const span = (list) => (list.length ? `${nf(Math.min(...list), 1)}–${nf(Math.max(...list), 1)}\u00a0%` : 'no pone');
+el('style').innerHTML = `
+  <thead><tr><th>Modelo</th><th>Se declara</th><th>Posiciones</th><th>Cortos</th><th>Órdenes de entrada</th><th>Stop</th><th>Objetivo</th><th>En bolsa</th></tr></thead>
+  <tbody>${D.models.map((m) => {
+    const stops = m.bets.map((b) => dist(b, b.st)).filter((v) => v !== null);
+    const targets = m.bets.map((b) => dist(b, b.tg)).filter((v) => v !== null);
+    const stocks = m.bets.filter((b) => b.ty === 'STOCK').length;
+    const kind = stocks === 0 ? 'ETF' : stocks === m.bets.length ? 'acciones' : `${stocks} acc. + ${m.bets.length - stocks} ETF`;
+    return `<tr><td><span class="who"><i class="sw" style="background:${m.color}"></i>${m.name}</span></td>
+      <td style="text-align:left;font-size:13px">${m.version}<br><span class="sub">esfuerzo ${m.effort ?? 'sin declarar'}</span></td>
+      <td class="num">${m.bets.length} · ${kind}</td><td class="num">${m.bets.filter((b) => b.d === 'SHORT').length}</td>
+      <td class="num">${m.bets.filter((b) => b.el).length} de ${m.bets.length}</td>
+      <td class="num">${span(stops)}</td><td class="num">${span(targets)}</td>
+      <td class="num">${m.longW}\u00a0% largo${m.shortW ? ` · ${m.shortW}\u00a0% corto` : ''}${m.idleW ? ` · ${m.idleW}\u00a0% fuera` : ''}</td></tr>`;
+  }).join('')}</tbody>`;
+
+// --- Veredictos
+const V = {
+  'claude|MP': ['ko', 'Tesis fallida', 'La ley entró en vigor sin firma, pero China solo amenazó: no anunció ningún veto a las tierras raras. MP ya había subido un 18 % la semana anterior (de 35,11 a 41,56 $) y el lunes abrió otro 3,5 % arriba, en 43,00 $. Ahí entró: el tope de 44,80 $ no evitaba perseguir ese hueco. Cerró en 42,14 $.'],
+  'claude|SMH': ['ok', 'Tesis acertada', 'El lunes los semiconductores rebotaron (SMH llegó a 453,79 $, un 2,6 % por encima de su entrada) y después cayeron tres días hasta 431,04 $. El stop, muy holgado, aguantó el rebote; el objetivo se quedó a un 1 %. SMH repartió 0,17 $ de dividendo el día 29 y el cálculo no se lo cobra al corto: le regala un 0,04 %.'],
+  'claude|SOXX': ['out', 'No entró (habría ganado)', 'Solo quería vender en un rebote hasta 145,40 $ y el máximo de la semana fue 143,43 $. SOXX bajó de 139,30 a 135,67 $ y el jueves tocó el objetivo que había puesto (134,40 $). Entrando en la apertura habría sumado unos 0,3 puntos al capital.'],
+  'claude|RSP': ['ko', 'Tesis fallida', 'Era la pata larga para compensar los cortos. Bajó un 1,86 %, casi lo mismo que el S&P 500: ni el impulso de amplitud ni la estacionalidad aparecieron. Fue su mayor posición y su mayor lastre.'],
+  'claude|XLE': ['ok', 'Tesis acertada (por poco)', 'Subió un 0,72 % en una semana en la que el mercado cayó un 1,8 %, y el jueves el petróleo saltó por la tensión con Irán. Después de comisiones se queda en +0,22 %.'],
+  'claude|SPY': ['mix', 'Entró como quería; el rebote no llegó', 'La caída que esperaba llegó el jueves 31: compró a 726,00 $, un 1,4 % mejor que la apertura del lunes, y la semana acabó en 723,41 $. El rebote de Año Nuevo, si llega, sería ya la semana siguiente.'],
+  'gemini|SPY': ['ko', 'Tesis fallida', 'El S&P 500 cayó las cuatro sesiones. Sin stop ni objetivo, se llevó la semana entera.'],
+  'gemini|QQQ': ['ko', 'Tesis fallida', 'Lo mismo, con algo más de caída que el índice general.'],
+  'gemini|TLT': ['ok', 'Tesis acertada (por otro motivo)', 'Las rentabilidades subieron: las actas de la Fed del día 30 hablaban de más subidas de tipos y el bono a 10 años siguió por encima del 5 %. TLT perdió un 2,45 %, la mayor parte el jueves. La tesis hablaba del «rebalanceo de cierre de año», no de la Fed: acertó el movimiento más que la causa.'],
+  'grok|SPY': ['ko', 'Tesis fallida', 'Nombró bien el riesgo (las actas de la Fed del miércoles) y apostó contra él. El stop de 725,00 $ saltó el jueves 31 y la semana cerró en 723,41 $: aquí el stop le ahorró 0,2 puntos.'],
+  'grok|QQQ': ['ko', 'Tesis fallida', 'El stop de 660,00 $ saltó el jueves cerca del mínimo (656,97 $) y QQQ cerró por encima, en 662,52 $: aquí el stop le costó 0,4 puntos.'],
+  'grok|IWM': ['ko', 'Tesis fallida', 'Fue lo que más cayó de su cartera. El mínimo de la semana, 258,08 $, se quedó a 8 centavos de su stop.'],
+  'chatgpt|CNK': ['ko', 'Dato cierto, tesis fallida', 'La taquilla fue tan buena como decía: el segundo mejor fin de semana de Navidad de la historia. Pero Cinemark ya había subido un 7 % la semana anterior y bajó las cuatro sesiones, de 39,72 a 38,36 $. El stop saltó el jueves. Era su mayor posición.'],
+  'chatgpt|LRCX': ['mix', 'Dirección acertada, stop demasiado corto', 'El lunes los fabricantes de equipos lideraron un rebote y Lam subió un 5,6 % desde la apertura: la orden de venta entró a 178,60 $ y el stop de 182,35 $, a solo un 2,1 %, saltó ese mismo día. Después cayó hasta 172,29 $ y el jueves tocó su objetivo (171,70 $). Sin el stop habría ganado un 3,53 %.'],
+  'chatgpt|MP': ['ko', 'Tesis fallida (por poco)', 'No hubo represalia china. Su orden de compra a 42,25 $ entró el lunes en la caída (mínimo 40,59 $): mejor precio que los 43,00 $ de Claude con la misma idea. Cerró en 42,14 $, casi plano.'],
+};
+const READ = {
+  claude: 'Ganó la semana por cómo estaba construida la cartera más que por aciertos: solo dos de sus cinco apuestas ejecutadas acabaron en verde. Llevaba un 20 % corto en semiconductores, dejó un 10 % sin invertir (la orden de SOXX no entró) y otro 15 % solo compró el último día. Con menos dinero expuesto a la bolsa que nadie, cayó menos en una semana de caídas. Sus tesis son las más concretas y comprobables (fechas, niveles, fuentes) y es el único que usó las órdenes de entrada como condiciones: «solo si rebota», «solo si cae».',
+  gemini: 'Tres ETF, tesis genéricas de estacionalidad y ninguna orden. El 80 % de la cartera era el índice y perdió como el índice; lo que le puso por delante del S&P 500 fue el 20 % corto en bonos. Se declara «gemini-3-flash-preview» con esfuerzo bajo: si no es el modelo que querías probar, el dato de esta semana no sirve para compararlo con los demás.',
+  grok: 'Cien por cien largo en tres ETF de índice (S&P 500, Nasdaq 100 y pequeñas compañías): es comprar la referencia con algo más de riesgo y pagar comisiones por ello. Cuando el mercado cae, cae un poco más que él. Sus stops saltaron el último día y, sumados, ni ayudaron ni estorbaron.',
+  chatgpt: 'El más concentrado y el único que eligió solo acciones sueltas. Su selección, sin órdenes ni comisiones, habría perdido un 0,97 %: menos que el S&P 500. Las órdenes de entrada le mejoraron el precio, pero los stops le costaron casi dos puntos, casi todo en Lam Research, donde acertó la dirección y el stop lo sacó en horas. Respondió el lunes por la mañana, casi 14 horas después que los demás.',
+};
+
+// --- Gráfico de una apuesta: cierre anterior + una vela por sesión + sus órdenes
+function betChart(b) {
+  const W = 270, L = 6, R = 74;
+  const lows = b.bars.map((x) => x.l), highs = b.bars.map((x) => x.h);
+  let lo = Math.min(...lows, b.prev ?? Infinity), hi = Math.max(...highs, b.prev ?? -Infinity);
+  const ext = (hi - lo) * 0.55;
+  const levels = [['stop', b.st, 'var(--stop)'], ['obj.', b.tg, 'var(--target)'], ['entrada', b.el, 'var(--entry)']].filter((x) => x[1]);
+  const inside = levels.filter((x) => x[1] >= lo - ext && x[1] <= hi + ext);
+  const outside = levels.filter((x) => !inside.includes(x));
+  const above = outside.filter((x) => x[1] > hi), below = outside.filter((x) => x[1] <= hi);
+  const T = 10 + above.length * 12, B = 20 + below.length * 12, H = 112 + outside.length * 12;
+  lo = Math.min(lo, ...inside.map((x) => x[1])); hi = Math.max(hi, ...inside.map((x) => x[1]));
+  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const step = (W - L - R) / (b.bars.length + 1);
+  const x = (i) => L + step * (i + 0.5);
+  const slot = (date) => b.bars.findIndex((bar) => bar.d === date) + 1;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Precio de ${b.t} en la semana">`;
+
+  // Órdenes: líneas discontinuas con su etiqueta a la derecha (separadas si quedan muy juntas)
+  const labels = inside.map(([name, value, color]) => ({ name, value, color, ly: y(value) })).sort((a, c) => a.ly - c.ly);
+  for (let i = 1; i < labels.length; i += 1) if (labels[i].ly - labels[i - 1].ly < 11) labels[i].ly = labels[i - 1].ly + 11;
+  for (const item of labels) {
+    s += `<line x1="${L}" x2="${W - R + 2}" y1="${y(item.value)}" y2="${y(item.value)}" stroke="${item.color}" stroke-width="1.25" stroke-dasharray="4 3" opacity=".9"/>`;
+    s += `<text x="${W - R + 6}" y="${item.ly + 3.5}" font-size="10" fill="#a1a1aa">${item.name} ${nf(item.value)}</text>`;
+  }
+  above.forEach(([name, value], i) => { s += `<text x="${W - R + 6}" y="${10 + i * 12}" font-size="10" fill="#71717a">${name} ${nf(value)} ↑</text>`; });
+  below.forEach(([name, value], i) => { s += `<text x="${W - R + 6}" y="${H - B + 11 + i * 12}" font-size="10" fill="#71717a">${name} ${nf(value)} ↓</text>`; });
+
+  // Cierre anterior y velas
+  if (b.prev) s += `<circle cx="${x(0)}" cy="${y(b.prev)}" r="2.5" fill="#71717a"><title>Cierre del jueves 24: ${usd(b.prev)}</title></circle><text x="${x(0)}" y="${H - 6}" font-size="9.5" fill="#71717a" text-anchor="middle">24 dic</text>`;
+  b.bars.forEach((bar, i) => {
+    const cx = x(i + 1), up = bar.c >= bar.o;
+    const top = y(Math.max(bar.o, bar.c)), height = Math.max(1.5, Math.abs(y(bar.o) - y(bar.c)));
+    s += `<line x1="${cx}" x2="${cx}" y1="${y(bar.h)}" y2="${y(bar.l)}" stroke="#a1a1aa" stroke-width="1.5"/>`;
+    s += `<rect x="${cx - 5}" y="${top}" width="10" height="${height}" rx="1.5" fill="${up ? '#111113' : '#a1a1aa'}" stroke="#a1a1aa" stroke-width="1.5"/>`;
+    s += `<text x="${cx}" y="${H - 6}" font-size="9.5" fill="#71717a" text-anchor="middle">${dayOf(bar.d)}</text>`;
+    s += `<rect x="${cx - step / 2}" y="${T}" width="${step}" height="${H - T - B}" fill="transparent"><title>${dayOf(bar.d)} dic · apertura ${usd(bar.o)} · máximo ${usd(bar.h)} · mínimo ${usd(bar.l)} · cierre ${usd(bar.c)}</title></rect>`;
+  });
+
+  // Entrada y salida
+  if (b.filled) {
+    const atOpen = Math.abs(b.entry - b.bars[slot(b.fillDate) - 1].o) < 0.005;
+    s += `<circle cx="${x(slot(b.fillDate)) - (atOpen ? 9 : 0)}" cy="${y(b.entry)}" r="4" fill="#fafafa" stroke="#111113" stroke-width="2"><title>Entra el ${dayOf(b.fillDate)} a ${usd(b.entry)}</title></circle>`;
+    const exitSlot = b.reason ? slot(b.exitDate) : b.bars.length;
+    const ex = x(exitSlot) + 9, ey = y(b.exit);
+    s += `<rect x="${ex - 3.5}" y="${ey - 3.5}" width="7" height="7" transform="rotate(45 ${ex} ${ey})" fill="#111113" stroke="#fafafa" stroke-width="2"><title>Sale a ${usd(b.exit)}${b.reason ? ` por ${b.reason === 'stop' ? 'stop' : 'objetivo'}` : ' al cierre'}</title></rect>`;
+  }
+  return `${s}</svg>`;
+}
+
+const exitText = (b) => {
+  if (!b.filled) return `No entró (esperaba ${usd(b.el)})`;
+  const how = b.reason ? `${b.reason === 'stop' ? 'stop' : 'objetivo'} el ${dayOf(b.exitDate)}` : 'cierre del jueves';
+  return `Entra ${dayOf(b.fillDate)} a ${usd(b.entry)} · sale a ${usd(b.exit)} (${how})`;
+};
+
+el('models').innerHTML = D.models.map((m) => `
+  <section class="card model">
+    <div class="model-head">
+      <h3 class="who" style="font-size:19px"><i class="sw" style="background:${m.color};width:12px;height:12px"></i>${m.name}</h3>
+      <span class="sub">${m.version} · esfuerzo ${m.effort ?? 'sin declarar'} · importada el ${moment.format(new Date(m.imported))}</span>
+      <span class="big ${tone(m.net)}">${pct(m.net)}</span>
+    </div>
+    <div class="facts">
+      <span>Frente al S&amp;P 500 <b class="${tone(m.net - D.sp.pct)}">${pts(m.net - D.sp.pct)}</b></span>
+      <span>Capital <b>${usd(1000)} → ${usd(m.capital)}</b></span>
+      <span>Apuestas en verde <b>${m.won} de ${m.total}</b></span>
+      <span>Comisiones <b>${nf(m.fees)} pt</b></span>
+    </div>
+    <p style="max-width:none">${READ[m.key]}</p>
+    ${m.bets.map((b) => {
+      const [kind, label, what] = V[`${m.key}|${b.t}`];
+      return `<div class="bet">
+        <div>
+          <div class="tk">${b.t}</div>
+          <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap"><span class="chip ${b.d === 'SHORT' ? 'short' : 'long'}">${b.d === 'SHORT' ? 'Corto' : 'Largo'}</span><span class="chip kind">${b.ty === 'ETF' ? 'ETF' : 'Acción'}</span></div>
+          <div class="meta num">Peso ${b.w}\u00a0% · convicción ${b.c} de 10</div>
+          <div class="res num ${tone(b.net)}">${b.filled ? pct(b.net) : 'Sin entrar'}</div>
+          <div class="meta num">aporta ${pts(b.contrib)} al capital</div>
+        </div>
+        <div>
+          <span class="verdict ${kind}">${label}</span>
+          <p class="thesis">«${b.th}»</p>
+          <p class="what"><b>Qué pasó</b>${what}</p>
+        </div>
+        <div class="chart">${betChart(b)}<div class="cap" style="font-variant-numeric:tabular-nums">${exitText(b)}</div></div>
+      </div>`;
+    }).join('')}
+  </section>`).join('');
+
+// --- Lo que se repite
+const all = D.models.flatMap((m) => m.bets);
+const filled = all.filter((b) => b.filled);
+const tiles = [
+  [`${filled.filter((b) => b.net > 0).length} de ${filled.length}`, 'apuestas ejecutadas acabaron en verde'],
+  [`${all.filter((b) => b.tg && b.reason === 'target').length} de ${all.filter((b) => b.tg).length}`, 'objetivos ejecutados'],
+  [`${all.filter((b) => b.reason === 'stop').length} de ${all.filter((b) => b.st).length}`, 'stops ejecutados'],
+  [`${nf(avg(D.models.map((m) => m.fees)))} pt`, 'de comisión por modelo, de media'],
+];
+el('tiles').innerHTML = tiles.map(([big, small]) => `<div class="card tile"><b>${big}</b><span>${small}</span></div>`).join('');
+</script>
+</body></html>

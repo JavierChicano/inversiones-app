@@ -138,6 +138,67 @@ describe('buildPortfolio', () => {
   });
 });
 
+describe('buildPortfolio con recompensas de staking', () => {
+  const sol = (overrides) => tx({ assetTicker: 'SOL', ...overrides });
+  const sale = (quantity, date) => sol({ id: 9, type: 'SELL', quantity, pricePerUnit: 100, date });
+  const event = (overrides) => ({ assetTicker: 'SOL', principalAmount: 0, rewardAmount: 0, ...overrides });
+  const unstake = (date, amount) =>
+    event({ id: 3, eventType: 'UNSTAKE', principalAmount: amount ?? 0, withdrawAll: amount === undefined, eventDate: new Date(date) });
+
+  // 10 SOL a 80 en staking, con 0,1 de recompensa sin recoger, y 5 libres a 60
+  const transactions = [
+    sol({ id: 1, quantity: 10, pricePerUnit: 80, date: '2026-01-01' }),
+    sol({ id: 2, quantity: 5, pricePerUnit: 60, date: '2026-02-01' }),
+    sol({ id: 3, quantity: 0.1, pricePerUnit: 0, date: '2026-03-01' }),
+  ];
+  const events = [
+    event({ id: 1, eventType: 'STAKE', principalAmount: 10, apy: 6, eventDate: new Date('2026-01-02') }),
+    event({ id: 2, eventType: 'REWARD', rewardAmount: 0.1, transactionId: 3, eventDate: new Date('2026-03-01') }),
+  ];
+  const lotsLeft = (portfolio) => portfolio.positions.get('SOL').lots.map((lot) => [lot.quantity, lot.pricePerUnit]);
+
+  test('sin recoger no es cartera: ni cuenta en las ventas ni en la posición', () => {
+    const all = [...transactions, sale(5, '2026-04-01')];
+    const portfolio = buildPortfolio(all, events);
+    expect(portfolio.realizedTrades[0]).toMatchObject({ invested: 300, gainLoss: 200 });
+    expect(lotsLeft(portfolio)).toEqual([[10, 80]]);
+
+    // Sin los movimientos de staking la recompensa es el lote más barato y se vende la primera
+    expect(buildPortfolio(all).realizedTrades[0].gainLoss).toBeCloseTo(206, 9);
+  });
+
+  test('al sacarlo todo del staking, la recompensa cuenta en esa venta', () => {
+    const portfolio = buildPortfolio([...transactions, sale(15.1, '2026-04-01')], [...events, unstake('2026-04-01')]);
+    expect(portfolio.realizedTrades[0].invested).toBe(1100);
+    expect(portfolio.realizedTrades[0].gainLoss).toBeCloseTo(410, 9);
+    expect(lotsLeft(portfolio)).toEqual([]);
+  });
+
+  test('al sacar una parte también se recoge, entera', () => {
+    // 0,1 de recompensa a coste 0 y 2,9 a 60
+    const portfolio = buildPortfolio([...transactions, sale(3, '2026-04-01')], [...events, unstake('2026-04-01', 3)]);
+    expect(portfolio.realizedTrades[0].invested).toBeCloseTo(174, 9);
+    expect(lotsLeft(portfolio).map(([, price]) => price)).toEqual([80, 60]);
+  });
+
+  test('retirar sin vender la mete en la cartera; la venta anterior sigue sin llevársela', () => {
+    const portfolio = buildPortfolio([...transactions, sale(2, '2026-03-15')], [...events, unstake('2026-04-01', 3)]);
+    expect(portfolio.realizedTrades[0].invested).toBe(120);
+    expect(lotsLeft(portfolio)).toEqual([[10, 80], [3, 60], [0.1, 0]]);
+  });
+
+  test('una recompensa que llega con el staking ya cerrado cuenta desde que se apunta', () => {
+    const late = [events[0], unstake('2026-02-15'), events[1]];
+    const [trade] = buildPortfolio([...transactions, sale(2, '2026-04-01')], late).realizedTrades;
+    expect(trade.invested).toBeCloseTo(114, 9); // 0,1 a coste 0 y 1,9 a 60
+  });
+
+  test('si la venta necesita lo que sigue sin recoger, lo usa en último lugar y queda cubierta', () => {
+    const [trade] = buildPortfolio([...transactions, sale(15.1, '2026-04-01')], events).realizedTrades;
+    expect(trade).toMatchObject({ quantity: 15.1, uncoveredQuantity: 0, invested: 1100 });
+  });
+});
+
 describe('summarizeOpenPositions / buildDashboardStats', () => {
   const transactions = [
     tx({ id: 1, quantity: 10, pricePerUnit: 100, fees: 10, date: '2024-01-01' }),
